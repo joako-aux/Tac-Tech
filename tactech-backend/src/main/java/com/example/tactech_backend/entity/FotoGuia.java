@@ -17,8 +17,8 @@ import lombok.ToString;
 import java.time.LocalDateTime;
 
 /**
- * Referencia a una fotografia de la guia. Se guarda la URI del archivo en el telefono
- * del tecnico; la imagen en si no viaja al servidor en esta version.
+ * Referencia a una fotografia de la guia: la URI del archivo en el telefono del tecnico.
+ * La imagen viaja aparte y se guarda en ImagenEvidencia con este mismo id.
  */
 @Entity
 @Table(name = "fotos_guia")

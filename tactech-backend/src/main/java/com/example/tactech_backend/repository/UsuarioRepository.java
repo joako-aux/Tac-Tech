@@ -1,5 +1,6 @@
 package com.example.tactech_backend.repository;
 
+import com.example.tactech_backend.entity.EstadoCuenta;
 import com.example.tactech_backend.entity.Rol;
 import com.example.tactech_backend.entity.Usuario;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -20,4 +21,7 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Long> {
     boolean existsByCorreoIgnoreCaseAndIdNot(String correo, Long id);
 
     boolean existsByEmpresa_Id(Long empresaId);
+
+    /** Registros que esperan aprobacion, los mas antiguos primero. */
+    List<Usuario> findByEstadoCuentaOrderByIdAsc(EstadoCuenta estado);
 }

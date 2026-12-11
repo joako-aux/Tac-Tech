@@ -5,4 +5,9 @@ public class CredencialesInvalidasException extends RuntimeException {
     public CredencialesInvalidasException() {
         super("Correo o clave incorrectos");
     }
+
+    /** Mensaje especifico, por ejemplo cuando la respuesta de seguridad no coincide. */
+    public CredencialesInvalidasException(String mensaje) {
+        super(mensaje);
+    }
 }

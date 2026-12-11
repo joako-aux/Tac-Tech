@@ -1,7 +1,7 @@
 # tactech-backend
 
 Microservicio de persistencia remota de **TacTech**. Centraliza en **MySQL** lo que la app
-Android guarda offline (Room) y modela el flujo de los tres roles:
+Android guarda offline (Room) y modela el flujo de los cuatro roles:
 
 1. El **cliente** crea solicitudes, que nacen en `POR_CONFIRMAR`, y puede cancelarlas mientras
    sigan así.
@@ -11,8 +11,14 @@ Android guarda offline (Room) y modela el flujo de los tres roles:
    - supervisa el estado de todas las tareas.
 3. El **técnico** atiende sus tickets y sube el reporte con **foto y geolocalización**, ambas
    obligatorias.
+4. El **inspector de área** fiscaliza en terreno: elige libremente un trabajo (o lo recibe
+   asignado por el administrador ante una urgencia o reclamo), registra **su ubicación**, la
+   **distancia** al lugar del reporte del técnico, el resultado, un comentario y una foto.
 
-Asignatura DSY1105 · Integrantes: Moise Fonseca, Joaquin Perez, Carlos Lobos.
+Cualquier persona puede **solicitar una cuenta** (queda pendiente hasta que un administrador la
+apruebe), **recuperar su contraseña** con su pregunta de seguridad y **modificar su perfil**.
+
+Integrantes: Moisés Fonseca, Joaquín Pérez y Carlos Lobos.
 
 ## Stack
 
@@ -66,7 +72,7 @@ Al primer arranque se crean los usuarios de prueba:
 | tecnico2@tactech.cl | tecnico123 | TECNICO |
 | cliente@tactech.cl | cliente123 | CLIENTE (empresa Clinica Las Condes, RUT 76123456-0) |
 
-Pruebas unitarias: `./gradlew test` (reglas de `TicketService` con Mockito, sin base de datos).
+Pruebas unitarias: `./gradlew test` (reglas de `TicketService`, `SolicitudService`, `InspeccionService` y `UsuarioService` con Mockito, sin base de datos).
 Peticiones de ejemplo: `docs/pruebas.http`.
 
 ## Despliegue en AWS (Learner Lab)
@@ -112,7 +118,19 @@ sudo journalctl -u tactech -n 50        # revisar el arranque
 | GET | `/api/salud` | Estado del servicio |
 | GET | `/api/salud/verificar` | Auto-verificación con WebClient |
 | POST | `/api/auth/login` | Login → usuario y rol (401 si falla) |
-| GET/POST | `/api/usuarios?rol=` | Listar (filtro opcional por rol) / crear usuarios |
+| POST | `/api/auth/pregunta` | Recuperar contraseña, paso 1: devuelve la pregunta de la cuenta |
+| POST | `/api/auth/recuperar` | Recuperar contraseña, paso 2: respuesta + nueva clave (204; 401 si no coincide) |
+| PUT | `/api/auth/perfil` | Mi perfil: nombre, clave y pregunta (exige la clave actual; 409 si sigue con la clave temporal y no la cambia) |
+| POST | `/api/auth/registro` | Solicitar cuenta (201): queda `PENDIENTE`; 409 si el correo ya existe |
+| GET | `/api/usuarios/pendientes?aprobador=` | Solicitudes de cuenta por aprobar (403 sin permiso) |
+| POST | `/api/usuarios/{id}/aprobar?aprobador=` | Aprobar: la cuenta pasa a `ACTIVA` (409 si ya no estaba pendiente) |
+| POST | `/api/usuarios/{id}/rechazar?aprobador=` | Rechazar: la solicitud se borra (204) |
+| GET | `/api/imagenes/{id}` | Imagen de una evidencia (`image/jpeg`; 404 si no existe). El id es el de la foto del reporte o el de la inspección |
+| PUT | `/api/imagenes/{id}` | Subir o reemplazar la imagen de una evidencia `{imagenBase64}` (204; máx. 3 MB) |
+| GET | `/api/usuarios/foto?correo=` | Foto de perfil (`image/jpeg`; 404 si no tiene) |
+| PUT | `/api/usuarios/foto` | Subir la foto de perfil `{correo, fotoBase64}` (máx. 2 MB) |
+| DELETE | `/api/usuarios/foto?correo=` | Quitar la foto de perfil |
+| GET/POST | `/api/usuarios?rol=` | Listar (filtro opcional por rol) / crear usuarios de los 4 roles (exige pregunta y respuesta de seguridad) |
 | GET/PUT/DELETE | `/api/usuarios/{id}` | Ver / actualizar / eliminar |
 | GET/POST | `/api/empresas` | Listar / crear empresas (RUT validado) |
 | GET/PUT/DELETE | `/api/empresas/{id}` | Ver / actualizar / eliminar |
@@ -132,6 +150,8 @@ sudo journalctl -u tactech -n 50        # revisar el arranque
 | GET | `/api/guias?ticketId=&tecnico=` | Listar reportes (guías) |
 | POST | `/api/guias` | Crear |
 | GET/PUT/DELETE | `/api/guias/{id}` | Ver / crear-o-actualizar / eliminar |
+| GET | `/api/inspecciones?inspector=&ticketId=` | Listar inspecciones (sin filtros: todas, para el administrador) |
+| GET/PUT/DELETE | `/api/inspecciones/{id}` | Ver / crear-o-actualizar (sincronización) / anular un encargo no realizado |
 
 **Por qué PUT `/{id}` para sincronizar:** el id (UUID) lo genera el teléfono cuando trabaja sin
 conexión. Si la app reenvía el mismo registro (por ejemplo, se cortó la red justo después de
@@ -144,8 +164,9 @@ guardar), el servidor lo actualiza en vez de duplicarlo: la operación es idempo
 | 200 / 201 / 204 | Correcto |
 | 400 | Falla una validación: el JSON trae `errores` campo por campo |
 | 401 | Credenciales inválidas |
+| 403 | Cuenta pendiente de aprobación al iniciar sesión, o administrador sin permiso para aprobar cuentas |
 | 404 | No existe el recurso |
-| 409 | Lo impide una regla de negocio (cerrar sin reportes, solicitud ya procesada, correo o RUT repetido, cliente sin empresa) |
+| 409 | Lo impide una regla de negocio (cerrar sin reportes, solicitud ya procesada, correo o RUT repetido, cliente sin empresa, usuario sin pregunta de seguridad, inspección ya realizada o ticket ya inspeccionado) |
 
 ## Reglas de negocio principales
 
@@ -156,7 +177,32 @@ guardar), el servidor lo actualiza en vez de duplicarlo: la operación es idempo
     técnico elegido, que debe existir y estar activo;
   - la solicitud pasa a `CONFIRMADA`.
 - Un usuario `CLIENTE` debe pertenecer a una empresa. Los demás roles no tienen empresa.
-- No se elimina un usuario con tickets o solicitudes (se sugiere desactivarlo), ni una empresa
+- No se elimina un usuario con tickets, solicitudes o inspecciones (se sugiere desactivarlo), ni una empresa
   con clientes.
 - El reporte del técnico exige entre 1 y 15 fotos y latitud/longitud.
 - Un ticket se cierra solo si tiene al menos un reporte.
+- **Registro con aprobación:** `POST /api/auth/registro` crea la cuenta `PENDIENTE` (cualquier rol,
+  con pregunta y respuesta de seguridad obligatorias). Una cuenta pendiente no inicia sesión (403)
+  ni aparece en `/api/usuarios`. La aprueba o rechaza el administrador principal o un administrador
+  con el permiso `puedeAprobar`. La respuesta y la clave se guardan con BCrypt.
+- **Administrador principal (`admin@tactech.cl`):** se marca al arrancar (`DatosIniciales`). No se
+  elimina, no se desactiva ni deja de ser administrador (409). Solo él otorga el permiso de aprobar
+  cuentas a otros administradores (403 si lo intenta otro).
+- **Contraseña temporal:** toda clave puesta por el administrador (al crear o editar) queda
+  `claveTemporal = true`; el usuario la reemplaza en `/api/auth/perfil`. Recuperar con la pregunta
+  de seguridad deja una clave propia (no temporal).
+- **Imágenes de evidencias:** tabla `imagenes_evidencia` (`LONGBLOB`). La app sube cada foto, reducida
+  a 1280 px, justo después de su reporte o inspección; así el administrador y el inspector la ven
+  desde otro teléfono.
+- **Foto de perfil:** tabla `fotos_usuario` (`LONGBLOB`, una por usuario), así se ve en cualquier
+  dispositivo. El usuario solo guarda la fecha (`fotoActualizada`) para que la app refresque la imagen.
+- Una inspección `REALIZADA` exige resultado y la ubicación del inspector, y no vuelve a
+  `ASIGNADA` (409: gana el servidor). Solo se puede anular un encargo aún no realizado.
+- **Distancia al técnico:** la calcula el servidor con la fórmula de Haversine entre la ubicación
+  del inspector y la de la guía del técnico. No se usa el valor enviado por el teléfono.
+- **Una sola inspección por ticket (409):** un ticket que ya tiene una inspección, asignada o
+  realizada y de cualquier inspector, no admite otra (ni un nuevo encargo ni una inspección libre).
+  Se puede inspeccionar en cualquier estado del ticket, aunque el técnico aún no emita reporte
+  (entonces se guarda sin distancia).
+- Al arrancar, `AjusteEsquema` deja la columna `usuarios.rol` como `VARCHAR(20)` para admitir el
+  rol `INSPECTOR` en bases creadas con la versión anterior.

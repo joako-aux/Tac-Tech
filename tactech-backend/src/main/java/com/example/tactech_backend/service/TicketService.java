@@ -12,6 +12,7 @@ import com.example.tactech_backend.entity.Usuario;
 import com.example.tactech_backend.exception.RecursoNoEncontradoException;
 import com.example.tactech_backend.exception.ReglaNegocioException;
 import com.example.tactech_backend.repository.GuiaRepository;
+import com.example.tactech_backend.repository.InspeccionRepository;
 import com.example.tactech_backend.repository.SolicitudRepository;
 import com.example.tactech_backend.repository.TicketRepository;
 import com.example.tactech_backend.repository.UsuarioRepository;
@@ -37,6 +38,7 @@ public class TicketService {
 
     private final TicketRepository ticketRepository;
     private final GuiaRepository guiaRepository;
+    private final InspeccionRepository inspeccionRepository;
     private final UsuarioRepository usuarioRepository;
     private final EquipoService equipoService;
     private final SolicitudRepository solicitudRepository;
@@ -187,6 +189,9 @@ public class TicketService {
         Ticket ticket = buscar(id);
         if (guiaRepository.countByTicket_Id(id) > 0) {
             throw new ReglaNegocioException("El ticket tiene guias emitidas y no se puede eliminar");
+        }
+        if (inspeccionRepository.countByTicket_Id(id) > 0) {
+            throw new ReglaNegocioException("El ticket tiene inspecciones y no se puede eliminar");
         }
         ticketRepository.delete(ticket);
     }

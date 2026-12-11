@@ -6,5 +6,7 @@ public enum Rol {
     /** Soporte tecnico en terreno: atiende los tickets que le asignan. */
     TECNICO,
     /** Usuario de una empresa cliente: crea solicitudes de servicio. */
-    CLIENTE
+    CLIENTE,
+    /** Inspector de area: fiscaliza en terreno que el trabajo reportado se haya hecho de verdad. */
+    INSPECTOR
 }

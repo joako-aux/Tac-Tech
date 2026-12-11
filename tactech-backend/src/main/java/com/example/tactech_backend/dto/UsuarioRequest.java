@@ -34,4 +34,21 @@ public class UsuarioRequest {
 
     /** Obligatoria cuando el rol es CLIENTE (se controla en UsuarioService). */
     private Long empresaId;
+
+    /**
+     * Pregunta de seguridad para recuperar la contraseña. Obligatoria al crear (cualquier rol);
+     * al editar, si viene vacia se mantiene la anterior.
+     */
+    @Size(max = 120, message = "La pregunta no puede superar 120 caracteres")
+    private String preguntaSeguridad;
+
+    /** Respuesta a la pregunta: se guarda cifrada con BCrypt, nunca en texto plano. */
+    @Size(max = 100, message = "La respuesta no puede superar 100 caracteres")
+    private String respuestaSeguridad;
+
+    /** Permiso de aprobar registros (solo para administradores; null = no cambiarlo). */
+    private Boolean puedeAprobar;
+
+    /** Correo del administrador que hace el cambio: solo el principal puede otorgar el permiso. */
+    private String otorgadoPor;
 }

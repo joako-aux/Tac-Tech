@@ -56,6 +56,11 @@ public class GlobalExceptionHandler {
         return respuesta(HttpStatus.UNAUTHORIZED, e.getMessage(), Map.of());
     }
 
+    @ExceptionHandler(PermisoDenegadoException.class)
+    public ResponseEntity<ErrorDto> permiso(PermisoDenegadoException e) {
+        return respuesta(HttpStatus.FORBIDDEN, e.getMessage(), Map.of());
+    }
+
     private ResponseEntity<ErrorDto> respuesta(HttpStatus estado, String mensaje, Map<String, String> errores) {
         return ResponseEntity.status(estado)
                 .body(new ErrorDto(LocalDateTime.now(), estado.value(), mensaje, errores));
