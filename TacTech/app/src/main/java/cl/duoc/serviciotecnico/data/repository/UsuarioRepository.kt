@@ -23,4 +23,15 @@ class UsuarioRepository(private val api: ApiService) {
         val respuesta = api.eliminarUsuario(id)
         if (!respuesta.isSuccessful) throw retrofit2.HttpException(respuesta)
     }
+
+    // ---------- Solicitudes de cuenta (registro publico) ----------
+
+    suspend fun pendientes(aprobador: String): Resultado<List<UsuarioDto>> = llamar { api.usuariosPendientes(aprobador) }
+
+    suspend fun aprobar(id: Long, aprobador: String): Resultado<UsuarioDto> = llamar { api.aprobarUsuario(id, aprobador) }
+
+    suspend fun rechazar(id: Long, aprobador: String): Resultado<Unit> = llamar {
+        val respuesta = api.rechazarUsuario(id, aprobador)
+        if (!respuesta.isSuccessful) throw retrofit2.HttpException(respuesta)
+    }
 }

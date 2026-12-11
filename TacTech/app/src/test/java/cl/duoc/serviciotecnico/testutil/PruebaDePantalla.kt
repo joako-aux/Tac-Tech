@@ -97,6 +97,11 @@ abstract class PruebaDePantalla {
         compose.waitForIdle()
     }
 
+    /** Toca el boton con ese texto (no el titulo de la barra que a veces dice lo mismo). */
+    protected fun tocarBoton(texto: String) {
+        clic(compose.onAllNodes(hasText(texto) and hasClickAction()).onFirst())
+    }
+
     /** Toca un icono por su descripcion de accesibilidad (contentDescription). */
     protected fun tocarIcono(descripcion: String) {
         clic(compose.onAllNodesWithContentDescription(descripcion).onFirst())

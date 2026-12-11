@@ -9,6 +9,7 @@ import cl.duoc.serviciotecnico.testutil.errorHttp
 import cl.duoc.serviciotecnico.testutil.usuarioDto
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -67,11 +68,47 @@ class SesionRepositoryTest {
 
     @Test
     fun errorHttpDelServidorNoUsaElRespaldoLocal() = runTest {
-        api.fallaRed = errorHttp(403)
+        api.fallaRed = errorHttp(400)
         assertEquals(
             ResultadoLogin.CredencialesInvalidas,
             repo.iniciarSesion(SesionRepository.USUARIO_DEMO, SesionRepository.CLAVE_DEMO)
         )
+    }
+
+    @Test
+    fun cuentaPendienteNoEntraYMuestraElMotivo() = runTest {
+        api.fallaRed = errorHttp(403, """{"estado":403,"mensaje":"Tu cuenta esta pendiente de aprobacion del administrador"}""")
+
+        val r = repo.iniciarSesion("nuevo@clinica.cl", "clave123")
+
+        assertEquals(ResultadoLogin.Denegado("Tu cuenta esta pendiente de aprobacion del administrador"), r)
+        assertNull(repo.usuarioActual())
+    }
+
+    @Test
+    fun laSesionGuardaPermisosClaveTemporalYFoto() = runTest {
+        api.usuarioLogin = usuarioDto(nombre = "Administrador", correo = "admin@tactech.cl", rol = Rol.ADMINISTRADOR)
+            .copy(principal = true, puedeAprobar = true, claveTemporal = true, fotoActualizada = "2026-12-11T10:00")
+
+        repo.iniciarSesion("admin@tactech.cl", "temporal1")
+
+        val sesion = repo.usuarioActual()!!
+        assertTrue(sesion.principal)
+        assertTrue(sesion.puedeAprobar)
+        assertTrue(sesion.claveTemporal)
+        assertEquals("2026-12-11T10:00", sesion.fotoActualizada)
+
+        // Al cambiarla en el perfil la sesion deja de marcarla como temporal y sin foto
+        repo.actualizarSesion(sesion.copy(claveTemporal = false, fotoActualizada = null))
+        assertFalse(repo.usuarioActual()!!.claveTemporal)
+        assertNull(repo.usuarioActual()!!.fotoActualizada)
+    }
+
+    @Test
+    fun elAdministradorSinConexionEsElPrincipal() = runTest {
+        api.fallaRed = IOException("sin red")
+        repo.iniciarSesion(SesionRepository.ADMIN_DEMO, SesionRepository.CLAVE_ADMIN)
+        assertTrue(repo.usuarioActual()!!.principal)
     }
 
     @Test

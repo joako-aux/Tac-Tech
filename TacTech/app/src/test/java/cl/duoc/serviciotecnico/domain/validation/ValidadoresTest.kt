@@ -89,7 +89,9 @@ class ValidadoresTest {
             clave = "cliente123",
             rol = Rol.CLIENTE,
             empresaId = null,
-            esNuevo = true
+            esNuevo = true,
+            pregunta = "¿En que ciudad naciste?",
+            respuesta = "Santiago"
         )
         assertEquals(setOf(CampoUsuario.EMPRESA), errores.keys)
     }

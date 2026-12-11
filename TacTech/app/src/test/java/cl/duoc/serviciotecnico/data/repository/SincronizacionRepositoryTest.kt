@@ -1,21 +1,26 @@
 package cl.duoc.serviciotecnico.data.repository
 
+import cl.duoc.serviciotecnico.data.local.entity.FotoGuia
 import cl.duoc.serviciotecnico.data.remote.dto.aDto
 import cl.duoc.serviciotecnico.data.remote.dto.FotoGuiaDto
+import cl.duoc.serviciotecnico.domain.model.EstadoInspeccion
 import cl.duoc.serviciotecnico.domain.model.EstadoSolicitud
 import cl.duoc.serviciotecnico.domain.model.EstadoTicket
+import cl.duoc.serviciotecnico.domain.model.ResultadoInspeccion
 import cl.duoc.serviciotecnico.domain.model.Rol
 import cl.duoc.serviciotecnico.testutil.ApiServiceFalsa
 import cl.duoc.serviciotecnico.testutil.DataStoreEnMemoria
 import cl.duoc.serviciotecnico.testutil.EquipoDaoEnMemoria
 import cl.duoc.serviciotecnico.testutil.FotoGuiaDaoEnMemoria
 import cl.duoc.serviciotecnico.testutil.GuiaDaoEnMemoria
+import cl.duoc.serviciotecnico.testutil.InspeccionDaoEnMemoria
 import cl.duoc.serviciotecnico.testutil.RedFalsa
 import cl.duoc.serviciotecnico.testutil.SolicitudDaoEnMemoria
 import cl.duoc.serviciotecnico.testutil.TicketDaoEnMemoria
 import cl.duoc.serviciotecnico.testutil.equipo
 import cl.duoc.serviciotecnico.testutil.errorHttp
 import cl.duoc.serviciotecnico.testutil.guia
+import cl.duoc.serviciotecnico.testutil.inspeccion
 import cl.duoc.serviciotecnico.testutil.solicitud
 import cl.duoc.serviciotecnico.testutil.ticket
 import cl.duoc.serviciotecnico.testutil.usuarioDto
@@ -51,6 +56,7 @@ class SincronizacionRepositoryTest {
     private val guias = GuiaDaoEnMemoria()
     private val fotos = FotoGuiaDaoEnMemoria()
     private val solicitudes = SolicitudDaoEnMemoria()
+    private val inspecciones = InspeccionDaoEnMemoria()
     private val api = ApiServiceFalsa()
     private val red = RedFalsa(conectado = true)
     private val sesion = SesionRepository(DataStoreEnMemoria(), api)
@@ -58,13 +64,61 @@ class SincronizacionRepositoryTest {
     private fun crear(
         scope: CoroutineScope,
         enTransaccion: suspend (suspend () -> Unit) -> Unit = { it() }
-    ) = SincronizacionRepository(tickets, equipos, guias, fotos, solicitudes, api, red, sesion, scope, enTransaccion)
+    ) = SincronizacionRepository(tickets, equipos, guias, fotos, solicitudes, inspecciones, api, red, sesion, scope, enTransaccion)
 
     /** Inicia sesion contra el servidor falso y limpia el registro de llamadas. */
     private suspend fun iniciarComo(rol: Rol, correo: String) {
         api.usuarioLogin = usuarioDto(correo = correo, rol = rol)
         sesion.iniciarSesion(correo, "clave123")
         api.llamadas.clear()
+    }
+
+    @Test
+    fun lasFotosDeReportesEInspeccionesSeSubenAlServidor() = runTest {
+        iniciarComo(Rol.TECNICO, "tecnico@tactech.cl")
+        guias.guardar(guia(pendienteSync = true))
+        fotos.guardarTodas(listOf(
+            FotoGuia(id = "f-1", guiaId = "g-1", uri = "content://foto/1"),
+            FotoGuia(id = "f-2", guiaId = "g-1", uri = "content://foto/borrada")
+        ))
+        inspecciones.guardar(inspeccion(resultado = ResultadoInspeccion.CONFORME, pendienteSync = true))
+        // La foto "borrada" ya no esta en el telefono: se omite sin frenar la sincronizacion
+        val lector: LectorDeImagenes = { uri -> if (uri.endsWith("borrada")) null else byteArrayOf(1, 2, 3) }
+        val repo = SincronizacionRepository(
+            tickets, equipos, guias, fotos, solicitudes, inspecciones, api, red, sesion, backgroundScope,
+            lectorDeImagenes = lector
+        )
+
+        assertTrue(repo.sincronizar())
+
+        assertEquals(setOf("f-1", "i-1"), api.imagenes.keys)
+        assertEquals("AQID", api.imagenes["f-1"])
+        // La guia sube antes que sus imagenes
+        assertTrue(api.llamadas.indexOf("guardarGuia(g-1)") < api.llamadas.indexOf("imagen(f-1)"))
+        assertFalse(guias.buscar("g-1")!!.pendienteSync)
+    }
+
+    @Test
+    fun siElServidorRechazaLaImagenLaGuiaSigueSinEnviar() = runTest {
+        iniciarComo(Rol.TECNICO, "tecnico@tactech.cl")
+        guias.guardar(guia(pendienteSync = true))
+        fotos.guardarTodas(listOf(FotoGuia(id = "f-1", guiaId = "g-1", uri = "content://foto/1")))
+        api.conflictosImagen = setOf("f-1")
+        val repo = SincronizacionRepository(
+            tickets, equipos, guias, fotos, solicitudes, inspecciones, api, red, sesion, backgroundScope,
+            lectorDeImagenes = { byteArrayOf(1) }
+        )
+
+        // 409 en la imagen: gana el servidor y la guia queda enviada (no se reintenta para siempre)
+        assertTrue(repo.sincronizar())
+        assertFalse(guias.buscar("g-1")!!.pendienteSync)
+
+        // Otro error (500): la guia queda pendiente para reintentar
+        guias.guardar(guia(pendienteSync = true))
+        api.conflictosImagen = emptySet()
+        api.errorImagen = 500
+        assertFalse(repo.sincronizar())
+        assertTrue(guias.buscar("g-1")!!.pendienteSync)
     }
 
     @Test
@@ -275,5 +329,92 @@ class SincronizacionRepositoryTest {
     private fun TestScope.esperarDebounce() {
         advanceTimeBy(1_100)
         runCurrent()
+    }
+
+    // ---------- Inspector de area ----------
+
+    @Test
+    fun laInspeccionSeSubeDespuesDeLasGuias() = runTest {
+        iniciarComo(Rol.INSPECTOR, "inspector@tactech.cl")
+        guias.guardar(guia(pendienteSync = true))
+        inspecciones.guardar(inspeccion(resultado = ResultadoInspeccion.CONFORME, pendienteSync = true))
+        val repo = crear(backgroundScope)
+
+        assertTrue(repo.sincronizar())
+
+        val subidas = api.llamadas.filter { it.startsWith("guardar") }
+        assertEquals(listOf("guardarGuia(g-1)", "guardarInspeccion(i-1)"), subidas)
+        assertFalse(inspecciones.buscar("i-1")!!.pendienteSync)
+    }
+
+    @Test
+    fun elInspectorDescargaTodosLosTicketsYSusInspecciones() = runTest {
+        iniciarComo(Rol.INSPECTOR, "inspector@tactech.cl")
+        api.tickets += ticket(id = "t-1", tecnicoCorreo = "tecnico@tactech.cl").aDto()
+        api.tickets += ticket(id = "t-2", tecnicoCorreo = "otro@tactech.cl").aDto()
+        api.guias += guia().aDto(emptyList())
+        api.inspecciones += inspeccion(id = "i-1").aDto()
+        api.inspecciones += inspeccion(id = "i-2", inspectorCorreo = "otro@tactech.cl").aDto()
+        val repo = crear(backgroundScope)
+
+        assertTrue(repo.sincronizar())
+
+        assertTrue("tickets(tecnico=null,cliente=null)" in api.llamadas)
+        // Todas las inspecciones (tambien las de otros inspectores): una sola inspeccion por ticket
+        assertTrue("inspecciones(inspector=null)" in api.llamadas)
+        assertTrue(api.llamadas.none { it.startsWith("solicitudes") })
+        assertEquals(2, tickets.todas.size)
+        assertEquals(1, guias.todas.size)
+        assertEquals(listOf("i-1", "i-2"), inspecciones.todas.map { it.id }.sorted())
+    }
+
+    @Test
+    fun elAdministradorDescargaTodasLasInspecciones() = runTest {
+        iniciarComo(Rol.ADMINISTRADOR, "admin@tactech.cl")
+        api.inspecciones += inspeccion(id = "i-1").aDto()
+        api.inspecciones += inspeccion(id = "i-2", resultado = ResultadoInspeccion.NO_CONFORME).aDto()
+        val repo = crear(backgroundScope)
+
+        assertTrue(repo.sincronizar())
+
+        assertTrue("inspecciones(inspector=null)" in api.llamadas)
+        assertEquals(2, inspecciones.todas.size)
+        assertEquals(ResultadoInspeccion.NO_CONFORME, inspecciones.buscar("i-2")!!.resultado)
+    }
+
+    @Test
+    fun laDescargaNoPisaUnaInspeccionPendiente() = runTest {
+        iniciarComo(Rol.INSPECTOR, "inspector@tactech.cl")
+        // El inspector la realizo offline; el servidor aun la tiene como ASIGNADA
+        inspecciones.guardar(inspeccion(resultado = ResultadoInspeccion.CONFORME, pendienteSync = true))
+        api.inspecciones += inspeccion().aDto()
+        api.fallaRed = null
+        val repo = crear(backgroundScope)
+        api.conflictos = setOf("i-1")
+
+        assertTrue(repo.sincronizar())
+
+        // 409: gana el servidor (asi lo decide el backend si ya estaba realizada)
+        assertEquals(EstadoInspeccion.ASIGNADA, inspecciones.buscar("i-1")!!.estado)
+    }
+
+    @Test
+    fun elClienteYElTecnicoNoDescarganInspecciones() = runTest {
+        iniciarComo(Rol.TECNICO, "tecnico@tactech.cl")
+        val repo = crear(backgroundScope)
+
+        assertTrue(repo.sincronizar())
+
+        assertTrue(api.llamadas.none { it.startsWith("inspecciones") })
+    }
+
+    @Test
+    fun cuentaLasInspeccionesPendientes() = runTest {
+        iniciarComo(Rol.INSPECTOR, "inspector@tactech.cl")
+        inspecciones.guardar(inspeccion(pendienteSync = true))
+        val repo = crear(backgroundScope)
+        runCurrent()
+
+        assertEquals(1, repo.estado.value.pendientes)
     }
 }

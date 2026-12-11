@@ -3,11 +3,13 @@ package cl.duoc.serviciotecnico.testutil
 import cl.duoc.serviciotecnico.data.local.dao.EquipoDao
 import cl.duoc.serviciotecnico.data.local.dao.FotoGuiaDao
 import cl.duoc.serviciotecnico.data.local.dao.GuiaDao
+import cl.duoc.serviciotecnico.data.local.dao.InspeccionDao
 import cl.duoc.serviciotecnico.data.local.dao.SolicitudDao
 import cl.duoc.serviciotecnico.data.local.dao.TicketDao
 import cl.duoc.serviciotecnico.data.local.entity.Equipo
 import cl.duoc.serviciotecnico.data.local.entity.FotoGuia
 import cl.duoc.serviciotecnico.data.local.entity.Guia
+import cl.duoc.serviciotecnico.data.local.entity.Inspeccion
 import cl.duoc.serviciotecnico.data.local.entity.Solicitud
 import cl.duoc.serviciotecnico.data.local.entity.Ticket
 import kotlinx.coroutines.flow.Flow
@@ -73,6 +75,10 @@ class GuiaDaoEnMemoria : TablaEnMemoria<Guia>({ it.id }), GuiaDao {
     override fun observarPorTicket(ticketId: String) =
         observar { l -> l.filter { it.ticketId == ticketId }.sortedByDescending { it.numero } }
     override fun observarPorId(id: String) = observar { l -> l.firstOrNull { it.id == id } }
+    override fun observarTodas() = observar { l -> l.sortedByDescending { it.fecha } }
+    override suspend fun obtenerPorId(id: String) = buscar(id)
+    override suspend fun ultimaConUbicacion(ticketId: String) =
+        todas.filter { it.ticketId == ticketId && it.latitud != null && it.longitud != null }.maxByOrNull { it.numero }
     override suspend fun contarPorTicket(ticketId: String) = todas.count { it.ticketId == ticketId }
     override suspend fun ultimoNumero() = todas.maxOfOrNull { it.numero }
     override suspend fun insertar(guia: Guia) = guardar(guia)
@@ -110,4 +116,24 @@ class SolicitudDaoEnMemoria : TablaEnMemoria<Solicitud>({ it.id }), SolicitudDao
         if (s.fechaActualizacion == fechaEnviada) guardar(s.copy(pendienteSync = false))
     }
     override suspend fun upsertTodas(solicitudes: List<Solicitud>) = guardarTodas(solicitudes)
+}
+
+class InspeccionDaoEnMemoria : TablaEnMemoria<Inspeccion>({ it.id }), InspeccionDao {
+    override fun observarTodas() = observar { l -> l.sortedByDescending { it.fechaActualizacion } }
+    override fun observarDeInspector(correo: String) =
+        observar { l -> l.filter { it.inspectorCorreo == correo }.sortedByDescending { it.fechaActualizacion } }
+    override fun observarPorTicket(ticketId: String) =
+        observar { l -> l.filter { it.ticketId == ticketId }.sortedByDescending { it.fechaActualizacion } }
+    override fun observarPorId(id: String) = observar { l -> l.firstOrNull { it.id == id } }
+    override suspend fun obtenerPorId(id: String) = buscar(id)
+    override suspend fun insertar(inspeccion: Inspeccion) = guardar(inspeccion)
+    override suspend fun actualizar(inspeccion: Inspeccion) = guardar(inspeccion)
+    override suspend fun pendientes() = todas.filter { it.pendienteSync }
+    override suspend fun idsPendientes() = pendientes().map { it.id }
+    override fun contarPendientes() = observar { l -> l.count { it.pendienteSync } }
+    override suspend fun marcarSincronizado(id: String, fecha: LocalDateTime) {
+        val i = buscar(id) ?: return
+        if (i.fechaActualizacion == fecha) guardar(i.copy(pendienteSync = false))
+    }
+    override suspend fun upsertTodas(inspecciones: List<Inspeccion>) = guardarTodas(inspecciones)
 }

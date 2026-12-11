@@ -1,10 +1,12 @@
 package cl.duoc.serviciotecnico.data.local
 
 import androidx.room.TypeConverter
+import cl.duoc.serviciotecnico.domain.model.EstadoInspeccion
 import cl.duoc.serviciotecnico.domain.model.EstadoSolicitud
 import cl.duoc.serviciotecnico.domain.model.EstadoTicket
 import cl.duoc.serviciotecnico.domain.model.Prioridad
 import cl.duoc.serviciotecnico.domain.model.Propiedad
+import cl.duoc.serviciotecnico.domain.model.ResultadoInspeccion
 import java.time.LocalDateTime
 
 class Converters {
@@ -37,4 +39,17 @@ class Converters {
 
     @TypeConverter
     fun textoAEstadoSolicitud(valor: String): EstadoSolicitud = EstadoSolicitud.valueOf(valor)
+
+    @TypeConverter
+    fun estadoInspeccionATexto(valor: EstadoInspeccion): String = valor.name
+
+    @TypeConverter
+    fun textoAEstadoInspeccion(valor: String): EstadoInspeccion = EstadoInspeccion.valueOf(valor)
+
+    /** El resultado es null mientras la inspeccion esta solo asignada. */
+    @TypeConverter
+    fun resultadoATexto(valor: ResultadoInspeccion?): String? = valor?.name
+
+    @TypeConverter
+    fun textoAResultado(valor: String?): ResultadoInspeccion? = valor?.let { ResultadoInspeccion.valueOf(it) }
 }

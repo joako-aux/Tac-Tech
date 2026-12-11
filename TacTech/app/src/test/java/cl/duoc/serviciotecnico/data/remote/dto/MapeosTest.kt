@@ -1,11 +1,14 @@
 package cl.duoc.serviciotecnico.data.remote.dto
 
 import cl.duoc.serviciotecnico.data.local.entity.FotoGuia
+import cl.duoc.serviciotecnico.domain.model.EstadoInspeccion
 import cl.duoc.serviciotecnico.domain.model.EstadoTicket
+import cl.duoc.serviciotecnico.domain.model.ResultadoInspeccion
 import cl.duoc.serviciotecnico.domain.model.Rol
 import cl.duoc.serviciotecnico.testutil.FECHA_BASE
 import cl.duoc.serviciotecnico.testutil.equipo
 import cl.duoc.serviciotecnico.testutil.guia
+import cl.duoc.serviciotecnico.testutil.inspeccion
 import cl.duoc.serviciotecnico.testutil.solicitud
 import cl.duoc.serviciotecnico.testutil.ticket
 import org.junit.Assert.assertEquals
@@ -75,5 +78,39 @@ class MapeosTest {
         val usuario = dto.aUsuario()
         assertEquals(Rol.CLIENTE, usuario.rol)
         assertEquals("Clinica", usuario.empresaNombre)
+    }
+
+    @Test
+    fun inspeccionRealizadaIdaYVuelta() {
+        val original = inspeccion(guiaId = "g-1", resultado = ResultadoInspeccion.NO_CONFORME, distanciaMetros = 42.5, pendienteSync = true)
+        val dto = original.aDto()
+        assertEquals("REALIZADA", dto.estado)
+        assertEquals("NO_CONFORME", dto.resultado)
+        assertEquals("2025-11-02T10:30", dto.fechaInspeccion)
+
+        val vuelta = dto.aEntidad()
+        assertEquals(original.copy(pendienteSync = false), vuelta)
+    }
+
+    @Test
+    fun encargoSinResultadoNiNombreDelInspector() {
+        val dto = inspeccion().aDto().copy(inspectorNombre = null)
+        assertNull(dto.resultado)
+        assertNull(dto.fechaInspeccion)
+
+        val entidad = dto.aEntidad()
+        assertEquals(EstadoInspeccion.ASIGNADA, entidad.estado)
+        assertNull(entidad.resultado)
+        assertNull(entidad.fechaInspeccion)
+        // Sin nombre se muestra el correo
+        assertEquals(entidad.inspectorCorreo, entidad.inspectorNombre)
+        assertFalse(entidad.pendienteSync)
+    }
+
+    @Test
+    fun usuarioConPreguntaDeSeguridad() {
+        val dto = UsuarioDto(1, "Cliente", "c@c.cl", "INSPECTOR", preguntaSeguridad = "¿En que ciudad naciste?")
+        assertEquals(Rol.INSPECTOR, dto.aUsuario().rol)
+        assertEquals("¿En que ciudad naciste?", dto.preguntaSeguridad)
     }
 }

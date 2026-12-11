@@ -2,14 +2,17 @@ package cl.duoc.serviciotecnico.testutil
 
 import cl.duoc.serviciotecnico.data.local.entity.Equipo
 import cl.duoc.serviciotecnico.data.local.entity.Guia
+import cl.duoc.serviciotecnico.data.local.entity.Inspeccion
 import cl.duoc.serviciotecnico.data.local.entity.Solicitud
 import cl.duoc.serviciotecnico.data.local.entity.Ticket
 import cl.duoc.serviciotecnico.data.remote.dto.EmpresaDto
 import cl.duoc.serviciotecnico.data.remote.dto.UsuarioDto
+import cl.duoc.serviciotecnico.domain.model.EstadoInspeccion
 import cl.duoc.serviciotecnico.domain.model.EstadoSolicitud
 import cl.duoc.serviciotecnico.domain.model.EstadoTicket
 import cl.duoc.serviciotecnico.domain.model.Prioridad
 import cl.duoc.serviciotecnico.domain.model.Propiedad
+import cl.duoc.serviciotecnico.domain.model.ResultadoInspeccion
 import cl.duoc.serviciotecnico.domain.model.Rol
 import cl.duoc.serviciotecnico.domain.model.Usuario
 import okhttp3.MediaType.Companion.toMediaType
@@ -28,6 +31,7 @@ val FECHA_BASE: LocalDateTime = LocalDateTime.of(2025, 11, 2, 10, 30)
 val TECNICO = Usuario("tecnico@tactech.cl", "Tecnico Demo", Rol.TECNICO)
 val ADMIN = Usuario("admin@tactech.cl", "Administrador", Rol.ADMINISTRADOR)
 val CLIENTE = Usuario("cliente@tactech.cl", "Cliente Demo", Rol.CLIENTE, "Clinica Las Condes")
+val INSPECTOR = Usuario("inspector@tactech.cl", "Inspector Demo", Rol.INSPECTOR)
 
 fun equipo(
     id: String = "eq-1",
@@ -128,3 +132,35 @@ fun empresaDto(id: Long? = 1, nombre: String = "Clinica Las Condes") =
 /** Error HTTP como lo lanza Retrofit, con el cuerpo JSON que manda tactech-backend. */
 fun errorHttp(codigo: Int, json: String = "{}"): HttpException =
     HttpException(Response.error<Any>(codigo, json.toResponseBody("application/json".toMediaType())))
+
+/** Encargo del administrador (ASIGNADA) o, con resultado, una inspeccion ya realizada. */
+fun inspeccion(
+    id: String = "i-1",
+    ticketId: String = "t-1",
+    guiaId: String? = null,
+    inspectorCorreo: String = INSPECTOR.correo,
+    resultado: ResultadoInspeccion? = null,
+    asignadaPor: String? = ADMIN.correo,
+    distanciaMetros: Double? = null,
+    fecha: LocalDateTime = FECHA_BASE,
+    pendienteSync: Boolean = false
+) = Inspeccion(
+    id = id,
+    ticketId = ticketId,
+    guiaId = guiaId,
+    inspectorCorreo = inspectorCorreo,
+    inspectorNombre = INSPECTOR.nombre,
+    asignadaPor = asignadaPor,
+    motivo = asignadaPor?.let { "Reclamo del cliente" },
+    estado = if (resultado == null) EstadoInspeccion.ASIGNADA else EstadoInspeccion.REALIZADA,
+    resultado = resultado,
+    comentario = resultado?.let { "Equipo funcionando y area limpia" },
+    fotoUri = resultado?.let { "content://foto/inspeccion" },
+    latitud = resultado?.let { -33.4173 },
+    longitud = resultado?.let { -70.6045 },
+    distanciaMetros = distanciaMetros,
+    fechaAsignacion = fecha,
+    fechaInspeccion = resultado?.let { fecha },
+    fechaActualizacion = fecha,
+    pendienteSync = pendienteSync
+)

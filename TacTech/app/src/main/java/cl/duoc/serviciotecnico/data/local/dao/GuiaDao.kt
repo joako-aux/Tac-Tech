@@ -15,6 +15,17 @@ interface GuiaDao {
     @Query("SELECT * FROM guias WHERE id = :id")
     fun observarPorId(id: String): Flow<Guia?>
 
+    /** Panel del inspector: todos los reportes emitidos, los mas recientes primero. */
+    @Query("SELECT * FROM guias ORDER BY fecha DESC")
+    fun observarTodas(): Flow<List<Guia>>
+
+    @Query("SELECT * FROM guias WHERE id = :id")
+    suspend fun obtenerPorId(id: String): Guia?
+
+    /** Ultimo reporte del ticket que tiene coordenadas: contra el se mide la distancia del inspector. */
+    @Query("SELECT * FROM guias WHERE ticketId = :ticketId AND latitud IS NOT NULL AND longitud IS NOT NULL ORDER BY numero DESC LIMIT 1")
+    suspend fun ultimaConUbicacion(ticketId: String): Guia?
+
     @Query("SELECT COUNT(*) FROM guias WHERE ticketId = :ticketId")
     suspend fun contarPorTicket(ticketId: String): Int
 

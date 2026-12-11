@@ -1,8 +1,11 @@
 package cl.duoc.serviciotecnico.data.repository
 
+import java.util.Base64
+import cl.duoc.serviciotecnico.data.remote.dto.ImagenRequest
 import cl.duoc.serviciotecnico.data.local.dao.EquipoDao
 import cl.duoc.serviciotecnico.data.local.dao.FotoGuiaDao
 import cl.duoc.serviciotecnico.data.local.dao.GuiaDao
+import cl.duoc.serviciotecnico.data.local.dao.InspeccionDao
 import cl.duoc.serviciotecnico.data.local.dao.SolicitudDao
 import cl.duoc.serviciotecnico.data.local.dao.TicketDao
 import cl.duoc.serviciotecnico.data.remote.ApiService
@@ -54,11 +57,14 @@ class SincronizacionRepository(
     private val guiaDao: GuiaDao,
     private val fotoDao: FotoGuiaDao,
     private val solicitudDao: SolicitudDao,
+    private val inspeccionDao: InspeccionDao,
     private val api: ApiService,
     private val monitor: EstadoRed,
     private val sesionRepository: SesionRepository,
     private val scope: CoroutineScope,
-    private val enTransaccion: suspend (suspend () -> Unit) -> Unit = { bloque -> bloque() }
+    private val enTransaccion: suspend (suspend () -> Unit) -> Unit = { bloque -> bloque() },
+    /** Lee y reduce las fotos del telefono para subirlas. Null = no se suben imagenes (pruebas antiguas). */
+    private val lectorDeImagenes: LectorDeImagenes? = null
 ) {
 
     private val mutex = Mutex()
@@ -70,8 +76,9 @@ class SincronizacionRepository(
         ticketDao.contarPendientes(),
         equipoDao.contarPendientes(),
         guiaDao.contarPendientes(),
-        solicitudDao.contarPendientes()
-    ) { t, e, g, s -> t + e + g + s }
+        solicitudDao.contarPendientes(),
+        inspeccionDao.contarPendientes()
+    ) { t, e, g, s, i -> t + e + g + s + i }
 
     /** Estado que muestra el banner de conexion en la interfaz. */
     val estado: StateFlow<EstadoSync> = combine(
@@ -133,7 +140,7 @@ class SincronizacionRepository(
         }
     }
 
-    /** Orden: solicitudes, equipos -> tickets -> guias (cada uno depende del anterior en MySQL). */
+    /** Orden: solicitudes, equipos -> tickets -> guias -> inspecciones (cada uno depende del anterior en MySQL). */
     private suspend fun subir() {
         solicitudDao.pendientes().forEach { s ->
             enviar({ api.guardarSolicitud(s.id, s.aDto()) }) { solicitudDao.marcarSincronizado(s.id, s.fechaActualizacion) }
@@ -147,16 +154,41 @@ class SincronizacionRepository(
             }
         }
         guiaDao.pendientes().forEach { guia ->
-            enviar({ api.guardarGuia(guia.id, guia.aDto(fotoDao.obtenerPorGuia(guia.id))) }) {
+            val fotos = fotoDao.obtenerPorGuia(guia.id)
+            enviar({
+                api.guardarGuia(guia.id, guia.aDto(fotos))
+                // Despues de la guia (MySQL ya conoce las fotos) viajan las imagenes
+                fotos.forEach { subirImagen(it.id, it.uri) }
+            }) {
                 guiaDao.marcarSincronizado(guia.id)
             }
         }
+        inspeccionDao.pendientes().forEach { inspeccion ->
+            enviar({
+                api.guardarInspeccion(inspeccion.id, inspeccion.aDto())
+                inspeccion.fotoUri?.let { subirImagen(inspeccion.id, it) }
+            }) {
+                inspeccionDao.marcarSincronizado(inspeccion.id, inspeccion.fechaActualizacion)
+            }
+        }
+    }
+
+    /**
+     * Sube la imagen de una evidencia. Si el archivo ya no esta en el telefono se omite (la guia
+     * igual queda guardada). Si el servidor la rechaza, la guia sigue pendiente y se reintenta.
+     */
+    private suspend fun subirImagen(id: String, uri: String) {
+        val lector = lectorDeImagenes ?: return
+        val jpeg = lector(uri) ?: return
+        val respuesta = api.subirImagen(id, ImagenRequest(Base64.getEncoder().encodeToString(jpeg)))
+        if (!respuesta.isSuccessful) throw HttpException(respuesta)
     }
 
     /**
      * Descarga solo lo que corresponde a cada rol:
      * - Cliente: sus solicitudes y los tickets nacidos de ellas (para ver el avance).
      * - Tecnico: los tickets que le asignaron y sus guias.
+     * - Inspector: todos los tickets, reportes e inspecciones (una sola inspeccion por ticket).
      * - Administrador: todo.
      * Los registros que siguen pendientes localmente no se pisan.
      */
@@ -166,17 +198,23 @@ class SincronizacionRepository(
         val solicitudes = when (usuario.rol) {
             Rol.CLIENTE -> api.solicitudes(cliente = correo)
             Rol.ADMINISTRADOR -> api.solicitudes()
-            Rol.TECNICO -> emptyList()
+            Rol.TECNICO, Rol.INSPECTOR -> emptyList()
         }
         val tickets = when (usuario.rol) {
             Rol.CLIENTE -> api.tickets(cliente = correo)
             Rol.TECNICO -> api.tickets(tecnico = correo)
-            Rol.ADMINISTRADOR -> api.tickets()
+            Rol.ADMINISTRADOR, Rol.INSPECTOR -> api.tickets()
         }
         val guias = when (usuario.rol) {
             Rol.CLIENTE -> emptyList()
             Rol.TECNICO -> api.guias(tecnico = correo)
-            Rol.ADMINISTRADOR -> api.guias()
+            Rol.ADMINISTRADOR, Rol.INSPECTOR -> api.guias()
+        }
+        val inspecciones = when (usuario.rol) {
+            Rol.ADMINISTRADOR -> api.inspecciones()
+            // Todas: para no ofrecer un ticket que otro inspector ya tiene (una inspeccion por ticket)
+            Rol.INSPECTOR -> api.inspecciones()
+            Rol.CLIENTE, Rol.TECNICO -> emptyList()
         }
 
         enTransaccion {
@@ -193,6 +231,9 @@ class SincronizacionRepository(
             val guiasNuevas = guias.filter { it.id !in guiasPendientes }
             guiaDao.upsertTodos(guiasNuevas.map { it.aEntidad() })
             fotoDao.upsertTodas(guiasNuevas.flatMap { it.fotosAEntidad() })
+
+            val inspeccionesPendientes = inspeccionDao.idsPendientes().toSet()
+            inspeccionDao.upsertTodas(inspecciones.filter { it.id !in inspeccionesPendientes }.map { it.aEntidad() })
         }
     }
 }

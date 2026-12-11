@@ -1,14 +1,22 @@
 package cl.duoc.serviciotecnico.data.remote
 
+import cl.duoc.serviciotecnico.data.remote.dto.ImagenRequest
 import cl.duoc.serviciotecnico.data.remote.dto.CambioEstadoRequest
 import cl.duoc.serviciotecnico.data.remote.dto.ConfirmarSolicitudRequest
+import cl.duoc.serviciotecnico.data.remote.dto.CorreoRequest
 import cl.duoc.serviciotecnico.data.remote.dto.EmpresaDto
+import cl.duoc.serviciotecnico.data.remote.dto.FotoPerfilRequest
 import cl.duoc.serviciotecnico.data.remote.dto.MotivoRequest
 import cl.duoc.serviciotecnico.data.remote.dto.SolicitudDto
 import cl.duoc.serviciotecnico.data.remote.dto.UsuarioRequest
 import cl.duoc.serviciotecnico.data.remote.dto.EquipoDto
 import cl.duoc.serviciotecnico.data.remote.dto.GuiaDto
+import cl.duoc.serviciotecnico.data.remote.dto.InspeccionDto
 import cl.duoc.serviciotecnico.data.remote.dto.LoginRequest
+import cl.duoc.serviciotecnico.data.remote.dto.PerfilRequest
+import cl.duoc.serviciotecnico.data.remote.dto.PreguntaDto
+import cl.duoc.serviciotecnico.data.remote.dto.RecuperarClaveRequest
+import cl.duoc.serviciotecnico.data.remote.dto.RegistroRequest
 import cl.duoc.serviciotecnico.data.remote.dto.ResumenDto
 import cl.duoc.serviciotecnico.data.remote.dto.TicketDto
 import cl.duoc.serviciotecnico.data.remote.dto.UsuarioDto
@@ -37,7 +45,19 @@ interface ApiService {
     @POST("api/auth/login")
     suspend fun login(@Body datos: LoginRequest): UsuarioDto
 
-    /** rol opcional: TECNICO, CLIENTE o ADMINISTRADOR. */
+    /** Recuperar contraseña, paso 1: pregunta de seguridad de la cuenta. */
+    @POST("api/auth/pregunta")
+    suspend fun preguntaDeSeguridad(@Body datos: CorreoRequest): PreguntaDto
+
+    /** Recuperar contraseña, paso 2 (204). 401 si la respuesta no coincide. */
+    @POST("api/auth/recuperar")
+    suspend fun recuperarClave(@Body datos: RecuperarClaveRequest): Response<Unit>
+
+    /** Mi perfil. 401 si la clave actual no coincide. */
+    @PUT("api/auth/perfil")
+    suspend fun actualizarPerfil(@Body datos: PerfilRequest): UsuarioDto
+
+    /** rol opcional: TECNICO, CLIENTE, ADMINISTRADOR o INSPECTOR. */
     @GET("api/usuarios")
     suspend fun usuarios(@Query("rol") rol: String? = null): List<UsuarioDto>
 
@@ -49,6 +69,35 @@ interface ApiService {
 
     @DELETE("api/usuarios/{id}")
     suspend fun eliminarUsuario(@Path("id") id: Long): Response<Unit>
+
+    // ---------- Registro publico y su aprobacion ----------
+
+    /** 201 con la cuenta PENDIENTE; 409 si el correo ya existe. */
+    @POST("api/auth/registro")
+    suspend fun registrar(@Body datos: RegistroRequest): UsuarioDto
+
+    /** Solicitudes de cuenta por aprobar; 403 si el administrador no tiene el permiso. */
+    @GET("api/usuarios/pendientes")
+    suspend fun usuariosPendientes(@Query("aprobador") aprobador: String): List<UsuarioDto>
+
+    @POST("api/usuarios/{id}/aprobar")
+    suspend fun aprobarUsuario(@Path("id") id: Long, @Query("aprobador") aprobador: String): UsuarioDto
+
+    /** 204: la solicitud se borra. */
+    @POST("api/usuarios/{id}/rechazar")
+    suspend fun rechazarUsuario(@Path("id") id: Long, @Query("aprobador") aprobador: String): Response<Unit>
+
+    // ---------- Foto de perfil ----------
+
+    /** Imagen de una evidencia, para verla desde otro telefono (204; se reemplaza si ya existe). */
+    @PUT("api/imagenes/{id}")
+    suspend fun subirImagen(@Path("id") id: String, @Body datos: ImagenRequest): Response<Unit>
+
+    @PUT("api/usuarios/foto")
+    suspend fun guardarFotoPerfil(@Body datos: FotoPerfilRequest): UsuarioDto
+
+    @DELETE("api/usuarios/foto")
+    suspend fun quitarFotoPerfil(@Query("correo") correo: String): UsuarioDto
 
     // ---------- Empresas ----------
 
@@ -126,4 +175,14 @@ interface ApiService {
 
     @PUT("api/guias/{id}")
     suspend fun guardarGuia(@Path("id") id: String, @Body guia: GuiaDto): GuiaDto
+
+    // ---------- Inspecciones ----------
+
+    /** inspector: correo (opcional). Sin filtros: todas (administrador). */
+    @GET("api/inspecciones")
+    suspend fun inspecciones(@Query("inspector") inspector: String? = null): List<InspeccionDto>
+
+    /** Upsert por id. 409 si ya estaba realizada y llega como asignada: gana el servidor. */
+    @PUT("api/inspecciones/{id}")
+    suspend fun guardarInspeccion(@Path("id") id: String, @Body inspeccion: InspeccionDto): InspeccionDto
 }

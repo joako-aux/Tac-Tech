@@ -116,7 +116,10 @@ class ValidacionesTest {
 
     @Test
     fun usuarioNuevoExigeClave() {
-        val errores = ValidadorUsuario.validar("Ana Rojas", "ana@clinica.cl", "", Rol.ADMINISTRADOR, null, esNuevo = true)
+        val errores = ValidadorUsuario.validar(
+            "Ana Rojas", "ana@clinica.cl", "", Rol.ADMINISTRADOR, null, esNuevo = true,
+            pregunta = "¿En que ciudad naciste?", respuesta = "Santiago"
+        )
         assertEquals(setOf(CampoUsuario.CLAVE), errores.keys)
     }
 

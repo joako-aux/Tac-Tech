@@ -80,4 +80,11 @@ object Validaciones {
         !Regex("^\\+?56\\d{9}$").matches(valor.replace(" ", "")) -> "Formato: +56912345678"
         else -> null
     }
+
+    /** Repetir la contraseña: debe coincidir exactamente con la nueva. */
+    fun confirmacion(clave: String, repetida: String): String? = when {
+        repetida.isEmpty() -> "Repite la contraseña"
+        repetida != clave -> "Las contraseñas no coinciden"
+        else -> null
+    }
 }
