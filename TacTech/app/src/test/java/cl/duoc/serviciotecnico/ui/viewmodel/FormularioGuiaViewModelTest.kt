@@ -91,6 +91,38 @@ class FormularioGuiaViewModelTest {
     }
 
     @Test
+    fun cadaFotoTraeSuUbicacionAutomaticamente() = runTest {
+        val (e, vm) = crear()
+
+        vm.agregarEvidencia("content://foto1", -33.4172, -70.6044)
+
+        val s = vm.estado.value
+        assertEquals(listOf("content://foto1"), s.fotos)
+        assertTrue(s.tieneUbicacion)
+        assertTrue(s.valido(CampoGuia.FOTOS))
+        assertTrue(s.valido(CampoGuia.UBICACION))
+        assertEquals("Foto y ubicacion GPS registradas", s.mensaje)
+        assertEquals(listOf(-33.4172 to -70.6044), e.nominatim.consultas)
+
+        // La siguiente foto actualiza la ubicacion de la visita
+        vm.agregarEvidencia("content://foto2", -33.4180, -70.6050)
+        assertEquals(-33.4180, vm.estado.value.latitud!!, 0.0)
+        assertEquals(2, vm.estado.value.fotos.size)
+    }
+
+    @Test
+    fun conElMaximoDeFotosNoSeAgregaNiCambiaLaUbicacion() = runTest {
+        val (_, vm) = crear()
+        repeat(ValidadorGuia.MAX_FOTOS) { vm.agregarFoto("content://foto$it") }
+
+        vm.agregarEvidencia("content://extra", -33.4, -70.6)
+
+        assertEquals(ValidadorGuia.MAX_FOTOS, vm.estado.value.fotos.size)
+        assertFalse(vm.estado.value.tieneUbicacion)
+        assertEquals("Maximo ${ValidadorGuia.MAX_FOTOS} fotografias por guia", vm.estado.value.mensaje)
+    }
+
+    @Test
     fun usarLaDireccionDelGpsEnElReporte() = runTest {
         val (_, vm) = crear()
         vm.registrarUbicacion(-33.4172, -70.6044)

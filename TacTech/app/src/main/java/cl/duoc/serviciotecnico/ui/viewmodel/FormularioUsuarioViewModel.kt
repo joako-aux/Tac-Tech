@@ -11,7 +11,9 @@ import cl.duoc.serviciotecnico.data.remote.Resultado
 import cl.duoc.serviciotecnico.data.remote.dto.EmpresaDto
 import cl.duoc.serviciotecnico.data.remote.dto.UsuarioRequest
 import cl.duoc.serviciotecnico.data.repository.EmpresaRepository
+import cl.duoc.serviciotecnico.data.repository.SesionRepository
 import cl.duoc.serviciotecnico.data.repository.UsuarioRepository
+import cl.duoc.serviciotecnico.domain.model.PreguntasSeguridad
 import cl.duoc.serviciotecnico.domain.model.Rol
 import cl.duoc.serviciotecnico.domain.validation.CampoUsuario
 import cl.duoc.serviciotecnico.domain.validation.ValidadorUsuario
@@ -29,6 +31,19 @@ data class FormularioUsuarioUiState(
     val rol: Rol = Rol.TECNICO,
     val activo: Boolean = true,
     val empresaId: Long? = null,
+    /** Pregunta que ya tiene el usuario (solo al editar). */
+    val preguntaActual: String? = null,
+    /** Pregunta elegida en el formulario ("" = no cambiarla al editar). */
+    val pregunta: String = "",
+    val respuesta: String = "",
+    /** Permiso de aprobar solicitudes de cuenta (solo administradores). */
+    val puedeAprobar: Boolean = false,
+    /** El usuario editado es el administrador principal: no se desactiva ni cambia de rol. */
+    val esPrincipal: Boolean = false,
+    /** Quien edita es el administrador principal: solo el puede otorgar el permiso de aprobar. */
+    val editorEsPrincipal: Boolean = false,
+    /** Correo de quien edita (viaja como "otorgadoPor"). */
+    val editor: String? = null,
     val empresas: List<EmpresaDto> = emptyList(),
     val cargando: Boolean = false,
     val guardando: Boolean = false,
@@ -40,13 +55,28 @@ data class FormularioUsuarioUiState(
     fun valido(campo: CampoUsuario): Boolean = formulario.correcto(campo)
     val empresa: EmpresaDto? get() = empresas.firstOrNull { it.id == empresaId }
     val pideEmpresa: Boolean get() = rol == Rol.CLIENTE
+
+    /** Al crear siempre se pide; al editar solo si se elige una pregunta nueva. */
+    val pideRespuesta: Boolean get() = esNuevo || pregunta.isNotBlank()
+
+    /** Preguntas para elegir: la actual (si no es una de las predefinidas) + las predefinidas. */
+    val preguntas: List<String> get() = (listOfNotNull(preguntaActual) + PreguntasSeguridad.opciones).distinct()
+
+    /** El interruptor "Puede aprobar usuarios" solo lo ve el principal, para otros administradores. */
+    val muestraPermisoAprobar: Boolean get() = editorEsPrincipal && rol == Rol.ADMINISTRADOR && !esPrincipal
 }
 
-/** Crear o editar un usuario (incluye dar de alta nuevos soportes tecnicos). */
+/**
+ * Crear o editar un usuario de cualquiera de los 4 roles (incluye dar de alta inspectores).
+ * Al crear exige pregunta y respuesta de seguridad. La clave que escribe el administrador es
+ * TEMPORAL: el usuario debe reemplazarla al ingresar (el administrador nunca conoce la definitiva).
+ */
 class FormularioUsuarioViewModel(
     private val usuarioId: Long?,
     private val usuarioRepository: UsuarioRepository,
-    private val empresaRepository: EmpresaRepository
+    private val empresaRepository: EmpresaRepository,
+    /** Para saber quien edita (principal o no). Opcional para no exigirlo en todas las pruebas. */
+    private val sesionRepository: SesionRepository? = null
 ) : ViewModel() {
 
     private val _estado = MutableStateFlow(FormularioUsuarioUiState(esNuevo = usuarioId == null))
@@ -60,6 +90,8 @@ class FormularioUsuarioViewModel(
     private fun cargar() {
         _estado.update { it.copy(cargando = true) }
         viewModelScope.launch {
+            val editor = sesionRepository?.usuarioActual()
+            _estado.update { it.copy(editor = editor?.correo, editorEsPrincipal = editor?.principal == true) }
             when (val r = empresaRepository.listar()) {
                 is Resultado.Exito -> _estado.update { it.copy(empresas = r.dato) }
                 is Resultado.Error -> _estado.update { it.copy(mensaje = r.mensaje) }
@@ -73,7 +105,10 @@ class FormularioUsuarioViewModel(
                                 correo = u.correo,
                                 rol = Rol.valueOf(u.rol),
                                 activo = u.activo,
-                                empresaId = u.empresaId
+                                empresaId = u.empresaId,
+                                preguntaActual = u.preguntaSeguridad,
+                                puedeAprobar = u.puedeAprobar,
+                                esPrincipal = u.principal
                             )
                         }
                     }
@@ -91,7 +126,8 @@ class FormularioUsuarioViewModel(
                 CampoUsuario.NOMBRE -> it.copy(nombre = valor)
                 CampoUsuario.CORREO -> it.copy(correo = valor.trim())
                 CampoUsuario.CLAVE -> it.copy(clave = valor)
-                CampoUsuario.EMPRESA -> it
+                CampoUsuario.RESPUESTA -> it.copy(respuesta = valor)
+                CampoUsuario.EMPRESA, CampoUsuario.PREGUNTA -> it // se eligen de una lista
             }
             s.copy(formulario = s.formulario.tocar(campo))
         }
@@ -99,6 +135,8 @@ class FormularioUsuarioViewModel(
     }
 
     fun cambiarRol(rol: Rol) {
+        // El principal siempre es administrador
+        if (_estado.value.esPrincipal) return
         _estado.update { it.copy(rol = rol, empresaId = if (rol == Rol.CLIENTE) it.empresaId else null) }
         validar()
     }
@@ -108,7 +146,18 @@ class FormularioUsuarioViewModel(
         validar()
     }
 
-    fun cambiarActivo(activo: Boolean) = _estado.update { it.copy(activo = activo) }
+    fun cambiarPregunta(pregunta: String) {
+        _estado.update { it.copy(pregunta = pregunta, formulario = it.formulario.tocar(CampoUsuario.PREGUNTA)) }
+        validar()
+    }
+
+    fun cambiarActivo(activo: Boolean) {
+        // El principal no se puede desactivar
+        if (_estado.value.esPrincipal) return
+        _estado.update { it.copy(activo = activo) }
+    }
+
+    fun cambiarPuedeAprobar(valor: Boolean) = _estado.update { it.copy(puedeAprobar = valor) }
 
     fun mensajeMostrado() = _estado.update { it.copy(mensaje = null) }
 
@@ -116,7 +165,9 @@ class FormularioUsuarioViewModel(
         _estado.update {
             it.copy(
                 formulario = it.formulario.conErrores(
-                    ValidadorUsuario.validar(it.nombre, it.correo, it.clave, it.rol, it.empresaId, it.esNuevo)
+                    ValidadorUsuario.validar(
+                        it.nombre, it.correo, it.clave, it.rol, it.empresaId, it.esNuevo, it.pregunta, it.respuesta
+                    )
                 )
             )
         }
@@ -138,7 +189,12 @@ class FormularioUsuarioViewModel(
                 clave = s.clave.ifEmpty { null },
                 rol = s.rol.name,
                 activo = s.activo,
-                empresaId = s.empresaId
+                empresaId = s.empresaId,
+                preguntaSeguridad = s.pregunta.ifBlank { null },
+                respuestaSeguridad = if (s.pregunta.isBlank()) null else s.respuesta.trim(),
+                // Solo el principal manda el permiso; para el resto queda como esta
+                puedeAprobar = if (s.muestraPermisoAprobar) s.puedeAprobar else null,
+                otorgadoPor = if (s.muestraPermisoAprobar) s.editor else null
             )
             when (val r = usuarioRepository.guardar(usuarioId, datos)) {
                 is Resultado.Exito -> _estado.update { it.copy(guardando = false, guardado = true) }
@@ -151,7 +207,7 @@ class FormularioUsuarioViewModel(
         fun factory(usuarioId: Long?): ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as ServicioTecnicoApp
-                FormularioUsuarioViewModel(usuarioId, app.usuarioRepository, app.empresaRepository)
+                FormularioUsuarioViewModel(usuarioId, app.usuarioRepository, app.empresaRepository, app.sesionRepository)
             }
         }
     }

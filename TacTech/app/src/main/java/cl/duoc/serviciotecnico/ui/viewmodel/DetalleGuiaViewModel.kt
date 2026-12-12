@@ -32,6 +32,8 @@ data class DetalleGuiaUiState(
     val ticket: Ticket? = null,
     val equipo: Equipo? = null,
     val fotos: List<String> = emptyList(),
+    /** Ids de las fotos (mismo orden): para mostrar la copia del servidor en otro telefono. */
+    val fotoIds: List<String> = emptyList(),
     /** Direccion de la ubicacion registrada segun la API externa (OpenStreetMap). */
     val gps: DireccionGpsUi = DireccionGpsUi()
 )
@@ -61,6 +63,7 @@ class DetalleGuiaViewModel(
             ticket = ticket,
             equipo = equipo,
             fotos = fotos.map { it.uri },
+            fotoIds = fotos.map { it.id },
             gps = direccionGps
         )
     }.stateIn(

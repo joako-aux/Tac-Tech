@@ -112,6 +112,21 @@ class FormularioGuiaViewModel(
         _estado.update { it.copy(formulario = it.formulario.conErrores(ValidadorGuia.validar(it.datos()))) }
     }
 
+    /**
+     * Evidencia del tecnico: la foto y las coordenadas GPS obtenidas al tomarla.
+     * No hay registro manual de la ubicacion: cada foto actualiza la ubicacion de la visita.
+     */
+    fun agregarEvidencia(uri: String, latitud: Double, longitud: Double) {
+        if (!_estado.value.puedeAgregarFotos) {
+            _estado.update { it.copy(mensaje = "Maximo ${ValidadorGuia.MAX_FOTOS} fotografias por guia") }
+            return
+        }
+        _estado.update { it.copy(fotos = it.fotos + uri, formulario = it.formulario.tocar(CampoGuia.FOTOS)) }
+        registrarUbicacion(latitud, longitud)
+        _estado.update { it.copy(mensaje = "Foto y ubicacion GPS registradas") }
+    }
+
+    /** Coordenadas de la visita. La llama [agregarEvidencia] al tomar cada foto. */
     fun registrarUbicacion(latitud: Double, longitud: Double) {
         _estado.update {
             it.copy(

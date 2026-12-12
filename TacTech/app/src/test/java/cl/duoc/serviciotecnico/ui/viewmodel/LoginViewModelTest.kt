@@ -1,5 +1,6 @@
 package cl.duoc.serviciotecnico.ui.viewmodel
 
+import cl.duoc.serviciotecnico.testutil.errorHttp
 import cl.duoc.serviciotecnico.domain.model.Rol
 import cl.duoc.serviciotecnico.domain.validation.CampoLogin
 import cl.duoc.serviciotecnico.testutil.ADMIN
@@ -48,6 +49,32 @@ class LoginViewModelTest {
         assertEquals("admin@tactech.cl", vm.estado.value.correo)
         assertEquals(Rol.ADMINISTRADOR, vm.estado.value.rolIngresado)
         assertFalse(vm.estado.value.ingresando)
+    }
+
+    @Test
+    fun cuentaPendienteMuestraElMotivoYNoEntra() = runTest {
+        val e = EntornoDePrueba(backgroundScope)
+        e.api.fallaRed = errorHttp(403, """{"estado":403,"mensaje":"Tu cuenta esta pendiente de aprobacion del administrador"}""")
+        val vm = LoginViewModel(e.sesion)
+        vm.cambiarCorreo("nuevo@clinica.cl")
+        vm.cambiarClave("clave123")
+        vm.ingresar()
+
+        assertEquals("Tu cuenta esta pendiente de aprobacion del administrador", vm.estado.value.mensaje)
+        assertNull(vm.estado.value.rolIngresado)
+    }
+
+    @Test
+    fun conClaveTemporalDebeCambiarlaAntesDeEntrar() = runTest {
+        val e = EntornoDePrueba(backgroundScope)
+        e.api.usuarioLogin = usuarioDto(nombre = "Nuevo", correo = "nuevo@clinica.cl", rol = Rol.TECNICO).copy(claveTemporal = true)
+        val vm = LoginViewModel(e.sesion)
+        vm.cambiarCorreo("nuevo@clinica.cl")
+        vm.cambiarClave("temp123")
+        vm.ingresar()
+
+        assertEquals(Rol.TECNICO, vm.estado.value.rolIngresado)
+        assertTrue(vm.estado.value.debeCambiarClave)
     }
 
     @Test

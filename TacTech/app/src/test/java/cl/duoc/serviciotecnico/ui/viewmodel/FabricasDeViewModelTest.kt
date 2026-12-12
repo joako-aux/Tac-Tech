@@ -36,11 +36,21 @@ class FabricasDeViewModelTest {
         assertNotNull(crear(AdminViewModel.factory(), AdminViewModel::class.java))
         assertNotNull(crear(EmpresasViewModel.Factory, EmpresasViewModel::class.java))
         assertNotNull(crear(UsuariosViewModel.Factory, UsuariosViewModel::class.java))
+        assertNotNull(crear(RegistroViewModel.Factory, RegistroViewModel::class.java))
+        assertNotNull(crear(CambiarClaveTemporalViewModel.Factory, CambiarClaveTemporalViewModel::class.java))
+        assertNotNull(crear(SolicitudesCuentaViewModel.Factory, SolicitudesCuentaViewModel::class.java))
         assertNotNull(crear(FormularioSolicitudViewModel.Factory, FormularioSolicitudViewModel::class.java))
         assertNotNull(crear(FormularioEmpresaViewModel.factory(null), FormularioEmpresaViewModel::class.java))
         assertNotNull(crear(DetalleTicketViewModel.factory("no-existe"), DetalleTicketViewModel::class.java))
         assertNotNull(crear(DetalleGuiaViewModel.factory("no-existe"), DetalleGuiaViewModel::class.java))
         assertNotNull(crear(FormularioGuiaViewModel.factory("no-existe"), FormularioGuiaViewModel::class.java))
+        assertNotNull(crear(RecuperarClaveViewModel.Factory, RecuperarClaveViewModel::class.java))
+        assertNotNull(crear(PerfilViewModel.Factory, PerfilViewModel::class.java))
+        assertNotNull(crear(InspectorViewModel.Factory, InspectorViewModel::class.java))
+        assertNotNull(crear(FormularioInspeccionViewModel.factory("no-existe", null), FormularioInspeccionViewModel::class.java))
+        assertNotNull(crear(AsignarInspeccionViewModel.Factory, AsignarInspeccionViewModel::class.java))
+        assertNotNull(crear(InspeccionesAdminViewModel.Factory, InspeccionesAdminViewModel::class.java))
+        assertNotNull(crear(DetalleInspeccionViewModel.factory("no-existe"), DetalleInspeccionViewModel::class.java))
     }
 
     @Test
@@ -54,5 +64,7 @@ class FabricasDeViewModelTest {
         assertNotNull(app.empresaRepository)
         assertNotNull(app.geocodificacionRepository)
         assertNotNull(app.sincronizacionRepository)
+        assertNotNull(app.cuentaRepository)
+        assertNotNull(app.inspeccionRepository)
     }
 }

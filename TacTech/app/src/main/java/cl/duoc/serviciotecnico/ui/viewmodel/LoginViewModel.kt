@@ -24,7 +24,11 @@ data class LoginUiState(
     val ingresando: Boolean = false,
     /** Rol del usuario que ingreso: la navegacion decide a que pantalla ir. */
     val rolIngresado: Rol? = null,
-    val mensaje: String? = null
+    /** Ingreso con una clave temporal del administrador: primero debe cambiarla. */
+    val debeCambiarClave: Boolean = false,
+    val mensaje: String? = null,
+    /** Aviso positivo, por ejemplo "Cuenta creada" al volver del registro. */
+    val aviso: String? = null
 )
 
 class LoginViewModel(
@@ -52,6 +56,14 @@ class LoginViewModel(
         validar()
     }
 
+    /** Al volver del registro o de recuperar la clave: deja el correo escrito y un aviso. */
+    fun prellenar(correo: String, aviso: String) {
+        _estado.update {
+            it.copy(correo = correo, aviso = aviso, mensaje = null, formulario = it.formulario.tocar(CampoLogin.CORREO))
+        }
+        validar()
+    }
+
     // La regla vive en domain/validation; aqui solo se aplica al estado
     private fun validar() {
         _estado.update { it.copy(formulario = it.formulario.conErrores(ValidadorLogin.validar(it.correo, it.clave))) }
@@ -62,12 +74,16 @@ class LoginViewModel(
         val s = _estado.value
         if (!s.formulario.esValido || s.ingresando) return
 
-        _estado.update { it.copy(ingresando = true, mensaje = null) }
+        _estado.update { it.copy(ingresando = true, mensaje = null, aviso = null) }
         viewModelScope.launch {
             // Intenta el backend y, si no hay red, los usuarios locales (ver SesionRepository)
             when (val r = sesionRepository.iniciarSesion(s.correo, s.clave)) {
                 is ResultadoLogin.Exito -> _estado.update {
-                    it.copy(ingresando = false, rolIngresado = r.usuario.rol)
+                    it.copy(ingresando = false, rolIngresado = r.usuario.rol, debeCambiarClave = r.usuario.claveTemporal)
+                }
+                // Cuenta pendiente de aprobacion: el mensaje lo manda el servidor
+                is ResultadoLogin.Denegado -> _estado.update {
+                    it.copy(ingresando = false, mensaje = r.mensaje)
                 }
                 ResultadoLogin.CredencialesInvalidas -> _estado.update {
                     it.copy(ingresando = false, mensaje = "Correo o contraseña incorrectos")

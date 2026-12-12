@@ -40,6 +40,7 @@ class DetalleGuiaViewModelTest {
         assertEquals("t-1", s.ticket?.id)
         assertEquals("eq-1", s.equipo?.id)
         assertEquals(listOf("content://foto1"), s.fotos)
+        assertEquals(1, s.fotoIds.size)
         assertEquals("Avenida Apoquindo 1234, Las Condes", s.gps.direccion?.corta)
         assertEquals(listOf(-33.4172 to -70.6044), e.nominatim.consultas)
     }

@@ -1,5 +1,6 @@
 package cl.duoc.serviciotecnico.ui.viewmodel
 
+import cl.duoc.serviciotecnico.domain.model.PreguntasSeguridad
 import cl.duoc.serviciotecnico.domain.model.Rol
 import cl.duoc.serviciotecnico.domain.validation.CampoEmpresa
 import cl.duoc.serviciotecnico.domain.validation.CampoUsuario
@@ -114,6 +115,9 @@ class FormulariosAdminViewModelTest {
         vm.cambiarCampo(CampoUsuario.CORREO, " Ana@Clinica.cl ")
         vm.cambiarCampo(CampoUsuario.CLAVE, "cliente123")
         vm.cambiarCampo(CampoUsuario.EMPRESA, "ignorado")
+        vm.cambiarCampo(CampoUsuario.PREGUNTA, "ignorado")
+        vm.cambiarPregunta(PreguntasSeguridad.opciones.first())
+        vm.cambiarCampo(CampoUsuario.RESPUESTA, " Rex ")
         vm.cambiarRol(Rol.CLIENTE)
         assertTrue(vm.estado.value.pideEmpresa)
         vm.guardar()
@@ -131,6 +135,9 @@ class FormulariosAdminViewModelTest {
         assertEquals("CLIENTE", creado.rol)
         assertEquals(1L, creado.empresaId)
         assertFalse(creado.activo)
+        // La pregunta de seguridad viaja al crear (la respuesta sin espacios en los extremos)
+        assertEquals(PreguntasSeguridad.opciones.first(), e.api.ultimoUsuario?.preguntaSeguridad)
+        assertEquals("Rex", e.api.ultimoUsuario?.respuestaSeguridad)
         vm.mensajeMostrado()
         assertNull(vm.estado.value.mensaje)
     }
@@ -160,6 +167,7 @@ class FormulariosAdminViewModelTest {
         assertTrue(vm.estado.value.formulario.esValido)
 
         vm.cambiarCampo(CampoUsuario.NOMBRE, "Tecnico Dos Editado")
+        assertFalse(vm.estado.value.pideRespuesta)
         vm.guardar()
 
         assertTrue("actualizarUsuario(2)" in e.api.llamadas)
@@ -179,8 +187,55 @@ class FormulariosAdminViewModelTest {
         vmNuevo.cambiarCampo(CampoUsuario.NOMBRE, "Ana Rojas")
         vmNuevo.cambiarCampo(CampoUsuario.CORREO, "ana@clinica.cl")
         vmNuevo.cambiarCampo(CampoUsuario.CLAVE, "clave123")
+        vmNuevo.cambiarPregunta(PreguntasSeguridad.opciones.first())
+        vmNuevo.cambiarCampo(CampoUsuario.RESPUESTA, "Rex")
         vmNuevo.guardar()
         assertEquals(sinRed, vmNuevo.estado.value.mensaje)
         assertFalse(vmNuevo.estado.value.guardado)
+    }
+
+    @Test
+    fun administradorCreaUnInspectorConPreguntaDeSeguridad() = runTest {
+        val e = EntornoDePrueba(backgroundScope)
+        val vm = FormularioUsuarioViewModel(null, e.usuarioRepository, e.empresaRepository)
+        assertTrue(vm.estado.value.pideRespuesta)
+
+        vm.cambiarRol(Rol.INSPECTOR)
+        vm.cambiarCampo(CampoUsuario.NOMBRE, "Inspector Dos")
+        vm.cambiarCampo(CampoUsuario.CORREO, "inspector2@tactech.cl")
+        vm.cambiarCampo(CampoUsuario.CLAVE, "clave123")
+        // Sin pregunta no se crea
+        vm.guardar()
+        assertEquals("Elige una pregunta de seguridad", vm.estado.value.error(CampoUsuario.PREGUNTA))
+        assertTrue(e.api.usuarios.isEmpty())
+
+        vm.cambiarPregunta(PreguntasSeguridad.opciones[1])
+        vm.cambiarCampo(CampoUsuario.RESPUESTA, "Santiago")
+        vm.guardar()
+
+        assertTrue(vm.estado.value.guardado)
+        assertEquals("INSPECTOR", e.api.usuarios.single().rol)
+        // Queda lista para recuperar la contraseña
+        assertEquals(PreguntasSeguridad.opciones[1], e.api.cuentas["inspector2@tactech.cl"]?.first)
+    }
+
+    @Test
+    fun alEditarSeMuestraLaPreguntaActualYSePuedeCambiar() = runTest {
+        val e = EntornoDePrueba(backgroundScope)
+        e.api.usuarios += usuarioDto(id = 2, nombre = "Tecnico Dos", correo = "tecnico2@tactech.cl")
+            .copy(preguntaSeguridad = "¿Cual es el nombre de la empresa?")
+        val vm = FormularioUsuarioViewModel(2, e.usuarioRepository, e.empresaRepository)
+        assertEquals("¿Cual es el nombre de la empresa?", vm.estado.value.preguntaActual)
+        assertEquals("¿Cual es el nombre de la empresa?", vm.estado.value.preguntas.first())
+
+        vm.cambiarPregunta(PreguntasSeguridad.opciones[2])
+        assertTrue(vm.estado.value.pideRespuesta)
+        vm.guardar()
+        assertEquals("Revisa los campos marcados en rojo", vm.estado.value.mensaje)
+
+        vm.cambiarCampo(CampoUsuario.RESPUESTA, "Rex")
+        vm.guardar()
+
+        assertTrue(vm.estado.value.guardado)
     }
 }
