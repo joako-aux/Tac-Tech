@@ -7,6 +7,7 @@ import cl.duoc.serviciotecnico.testutil.ticket
 import cl.duoc.serviciotecnico.ui.viewmodel.ListadoTicketsViewModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -17,11 +18,12 @@ class ListadoTicketsScreenTest : PruebaDePantalla() {
 
     private var ticketAbierto: String? = null
     private var salio = false
+    private var perfil = false
 
     private fun abrir() {
         sesion(TECNICO)
         val vm = ListadoTicketsViewModel(e.ticketRepository, e.sesion, e.sincronizacion)
-        mostrar { ListadoTicketsScreen(onAbrirTicket = { ticketAbierto = it }, onSesionCerrada = { salio = true }, vm = vm) }
+        mostrar { ListadoTicketsScreen(onAbrirTicket = { ticketAbierto = it }, onSesionCerrada = { salio = true }, onPerfil = { perfil = true }, vm = vm) }
         esperarTexto("Tickets asignados")
     }
 
@@ -57,5 +59,12 @@ class ListadoTicketsScreenTest : PruebaDePantalla() {
         tocarIcono("Cerrar sesion")
         tocar("Salir")
         esperar { salio }
+    }
+
+    @Test
+    fun abreMiPerfil() {
+        abrir()
+        tocarIcono("Mi perfil")
+        assertTrue(perfil)
     }
 }

@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.Business
@@ -72,6 +73,7 @@ private val formatoFecha = DateTimeFormatter.ofPattern("dd-MM-yyyy · HH:mm")
 fun ListadoTicketsScreen(
     onAbrirTicket: (String) -> Unit,
     onSesionCerrada: () -> Unit,
+    onPerfil: () -> Unit = {},
     vm: ListadoTicketsViewModel = viewModel(factory = ListadoTicketsViewModel.Factory)
 ) {
     val estado by vm.estado.collectAsStateWithLifecycle()
@@ -85,6 +87,9 @@ fun ListadoTicketsScreen(
                 titulo = "Tickets asignados",
                 subtitulo = estado.usuario?.let { "${it.nombre} · ${it.rol.etiqueta}" },
                 acciones = {
+                    IconButton(onClick = onPerfil) {
+                        Icon(Icons.Outlined.AccountCircle, contentDescription = "Mi perfil")
+                    }
                     IconButton(onClick = { confirmarSalida = true }) {
                         Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = "Cerrar sesion")
                     }

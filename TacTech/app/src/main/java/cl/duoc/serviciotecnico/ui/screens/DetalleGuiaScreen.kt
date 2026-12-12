@@ -108,7 +108,7 @@ fun DetalleGuiaScreen(
                     descripcion = if (estado.fotos.isEmpty()) "Sin fotografias" else "${estado.fotos.size} fotografias"
                 ) {
                     // Sin onQuitarFoto: galeria de solo lectura
-                    GaleriaDeFotos(fotos = estado.fotos.map(Uri::parse))
+                    GaleriaDeFotos(fotos = estado.fotos.map(Uri::parse), idsRemotos = estado.fotoIds)
                 }
 
                 TarjetaSeccion(titulo = "Ubicacion registrada", icono = Icons.Outlined.LocationOn) {

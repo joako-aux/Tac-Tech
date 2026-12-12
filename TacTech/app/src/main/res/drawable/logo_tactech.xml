@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Logo TacTech para la pantalla de inicio de sesion (mismo dibujo que el icono, sin margen). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="56dp"
+    android:height="56dp"
+    android:viewportWidth="56"
+    android:viewportHeight="56">
+    <group android:translateX="-26" android:translateY="-26">
+        <!-- Copo de nieve: refrigeracion -->
+        <path android:pathData="M54.00,32.00L54.00,76.00M73.05,43.00L34.95,65.00M73.05,65.00L34.95,43.00M54.00,40.80L49.05,35.85M54.00,40.80L58.95,35.85M65.43,47.40L67.24,40.64M65.43,47.40L72.19,49.21M65.43,60.60L72.19,58.79M65.43,60.60L67.24,67.36M54.00,67.20L58.95,72.15M54.00,67.20L49.05,72.15M42.57,60.60L40.76,67.36M42.57,60.60L35.81,58.79M42.57,47.40L35.81,49.21M42.57,47.40L40.76,40.64" android:strokeColor="#FFFFFF" android:strokeWidth="4" android:strokeLineCap="round" />
+        <!-- Contorno de la llave para separarla del copo -->
+        <path android:pathData="M62.40,45.60L38,70" android:strokeColor="#0F5E6B" android:strokeWidth="10.5" android:strokeLineCap="round" />
+        <path android:pathData="M73.50,41.00A6.5,6.5 0,1 1,67.00,34.50" android:strokeColor="#0F5E6B" android:strokeWidth="9.5" android:strokeLineCap="round" />
+        <!-- Llave: servicio tecnico -->
+        <path android:pathData="M62.40,45.60L38,70" android:strokeColor="#E07A1F" android:strokeWidth="6" android:strokeLineCap="round" />
+        <path android:pathData="M73.50,41.00A6.5,6.5 0,1 1,67.00,34.50" android:strokeColor="#E07A1F" android:strokeWidth="5" android:strokeLineCap="round" />
+    </group>
+</vector>

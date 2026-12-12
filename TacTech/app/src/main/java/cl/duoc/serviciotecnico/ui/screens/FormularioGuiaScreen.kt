@@ -53,8 +53,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import cl.duoc.serviciotecnico.domain.validation.CampoGuia
 import cl.duoc.serviciotecnico.domain.validation.ValidadorGuia
 import cl.duoc.serviciotecnico.ui.components.BarraSuperior
-import cl.duoc.serviciotecnico.ui.components.BotonDeFoto
-import cl.duoc.serviciotecnico.ui.components.BotonDeUbicacion
+import cl.duoc.serviciotecnico.ui.components.BotonDeFotoConUbicacion
 import cl.duoc.serviciotecnico.ui.components.BotonGuardar
 import cl.duoc.serviciotecnico.ui.components.CampoTextoValidado
 import cl.duoc.serviciotecnico.ui.components.DireccionGpsInfo
@@ -188,14 +187,14 @@ fun FormularioGuiaScreen(
                 )
             }
 
-            // ---------- Recurso nativo 1: camara (evidencia obligatoria) ----------
+            // ---------- Recursos nativos: camara + GPS (evidencia obligatoria) ----------
             TarjetaSeccion(
                 titulo = "Evidencia fotografica *",
                 icono = Icons.Outlined.PhotoLibrary,
-                descripcion = "${estado.fotos.size} de ${ValidadorGuia.MAX_FOTOS} fotografias · minimo 1"
+                descripcion = "${estado.fotos.size} de ${ValidadorGuia.MAX_FOTOS} fotografias · minimo 1 · con GPS automatico"
             ) {
-                BotonDeFoto(
-                    onFotoTomada = { uri -> vm.agregarFoto(uri.toString()) },
+                BotonDeFotoConUbicacion(
+                    onEvidencia = { uri, latitud, longitud -> vm.agregarEvidencia(uri.toString(), latitud, longitud) },
                     habilitado = habilitado && estado.puedeAgregarFotos,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -209,22 +208,13 @@ fun FormularioGuiaScreen(
                 MensajeEvidencia(estado.error(CampoGuia.FOTOS))
             }
 
-            // ---------- Recurso nativo 2: GPS ----------
+            // Ubicacion de la visita: se obtiene sola al tomar cada foto (no hay boton manual)
             TarjetaSeccion(
                 titulo = "Ubicacion de la visita *",
                 icono = Icons.Outlined.LocationOn,
-                descripcion = "Obligatoria: geolocalizacion exacta del lugar"
+                descripcion = "Automatica: la del momento en que tomaste la ultima foto"
             ) {
-                BotonDeUbicacion(
-                    onUbicacionObtenida = vm::registrarUbicacion,
-                    etiqueta = if (estado.tieneUbicacion) "Actualizar ubicacion" else "Registrar mi ubicacion",
-                    modifier = Modifier.fillMaxWidth()
-                )
-                AnimatedVisibility(
-                    visible = estado.tieneUbicacion,
-                    enter = expandVertically() + fadeIn(),
-                    exit = shrinkVertically() + fadeOut()
-                ) {
+                if (estado.tieneUbicacion) {
                     Surface(color = Exito.copy(alpha = 0.10f), shape = MaterialTheme.shapes.small) {
                         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = Exito)
@@ -235,6 +225,12 @@ fun FormularioGuiaScreen(
                             )
                         }
                     }
+                } else {
+                    Text(
+                        "Se registrara al tomar la primera fotografia.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
                 // API externa: direccion de las coordenadas (OpenStreetMap)
                 DireccionGpsInfo(
@@ -256,7 +252,7 @@ fun FormularioGuiaScreen(
 
 /** Mensaje de error animado para la evidencia (foto o ubicacion) que falta. */
 @Composable
-private fun MensajeEvidencia(error: String?) {
+internal fun MensajeEvidencia(error: String?) {
     AnimatedVisibility(
         visible = error != null,
         enter = expandVertically() + fadeIn(),

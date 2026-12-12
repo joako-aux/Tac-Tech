@@ -5,6 +5,8 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -211,6 +213,7 @@ fun EstadoVacio(
 }
 
 /** Fila de chips para elegir una opcion de un enum (prioridad, propiedad). */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun <T> SelectorDeOpciones(
     opciones: List<T>,
@@ -220,7 +223,11 @@ fun <T> SelectorDeOpciones(
     habilitado: Boolean = true,
     icono: ((T) -> ImageVector)? = null
 ) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+    // FlowRow: si las opciones no caben en una fila (los 4 roles) bajan a la siguiente
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
         opciones.forEach { opcion ->
             FilterChip(
                 selected = opcion == seleccionada,

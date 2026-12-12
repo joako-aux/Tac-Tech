@@ -41,7 +41,9 @@ class FormularioGuiaScreenTest : PruebaDePantalla() {
         esperarTexto("Datos de la visita")
         esperarTexto("Direccion segun GPS")
         tocar("Usar esta direccion en el reporte")
-        existe("Actualizar ubicacion")
+        // No hay boton manual: la ubicacion llega con la foto
+        noExiste("Actualizar ubicacion")
+        existe("La ubicacion GPS se registra automaticamente al tomar la foto")
 
         escribir("Nombre del tecnico", "Carlos Lobos")
         escribir("Recibido por", "Ana Rojas")

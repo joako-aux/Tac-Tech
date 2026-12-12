@@ -1,12 +1,14 @@
 package cl.duoc.serviciotecnico.ui.components
 
+import cl.duoc.serviciotecnico.BuildConfig
+import coil.compose.SubcomposeAsyncImage
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -26,27 +28,49 @@ import coil.compose.AsyncImage
  * Miniaturas de las fotografias. Si se pasa [onQuitarFoto], cada una muestra el
  * boton de quitar; sin el, la galeria es de solo lectura (detalle de la guia).
  * Cada miniatura entra y sale con animacion.
+ *
+ * [idsRemotos] (mismo orden que [fotos]): si la foto no esta en este telefono (la tomo otro
+ * usuario), se muestra la copia guardada en el servidor.
  */
 @Composable
 fun GaleriaDeFotos(
     fotos: List<Uri>,
     modifier: Modifier = Modifier,
-    onQuitarFoto: ((Uri) -> Unit)? = null
+    onQuitarFoto: ((Uri) -> Unit)? = null,
+    idsRemotos: List<String>? = null
 ) {
     LazyRow(
         modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        items(items = fotos, key = { it.toString() }) { foto ->
+        itemsIndexed(items = fotos, key = { _, foto -> foto.toString() }) { indice, foto ->
+            val idRemoto = idsRemotos?.getOrNull(indice)
+            val forma = Modifier.size(108.dp).clip(MaterialTheme.shapes.small)
             Box(Modifier.animateItem()) {
-                AsyncImage(
-                    model = foto,
-                    contentDescription = "Fotografia del trabajo realizado",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .size(108.dp)
-                        .clip(MaterialTheme.shapes.small)
-                )
+                if (idRemoto == null) {
+                    AsyncImage(
+                        model = foto,
+                        contentDescription = "Fotografia del trabajo realizado",
+                        contentScale = ContentScale.Crop,
+                        modifier = forma
+                    )
+                } else {
+                    // Primero la del telefono; si no existe aqui, la del servidor
+                    SubcomposeAsyncImage(
+                        model = foto,
+                        contentDescription = "Fotografia del trabajo realizado",
+                        contentScale = ContentScale.Crop,
+                        modifier = forma,
+                        error = {
+                            AsyncImage(
+                                model = urlImagenEvidencia(idRemoto),
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = forma
+                            )
+                        }
+                    )
+                }
                 if (onQuitarFoto != null) {
                     FilledIconButton(
                         onClick = { onQuitarFoto(foto) },
@@ -67,3 +91,6 @@ fun GaleriaDeFotos(
         }
     }
 }
+
+/** Copia en el servidor (MySQL) de una foto de reporte o de inspeccion. */
+fun urlImagenEvidencia(id: String): String = "${BuildConfig.API_URL}api/imagenes/$id"

@@ -244,24 +244,46 @@ class ComponentesTest : PruebaDePantalla() {
     }
 
     @Test
-    fun botonesDeCamaraYUbicacionPidenPermiso() {
-        mostrar {
-            Column {
-                BotonDeFoto(onFotoTomada = {})
-                BotonDeUbicacion(onUbicacionObtenida = { _, _ -> })
-            }
-        }
-        // Sin permiso concedido: se lanza la solicitud del permiso al sistema
+    fun galeriaConCopiaEnElServidor() {
+        // La foto no existe en este telefono: se intenta la copia guardada en MySQL
+        mostrar { GaleriaDeFotos(fotos = listOf(Uri.parse("content://otro/telefono.jpg")), idsRemotos = listOf("f-1")) }
+        existeIcono("Fotografia del trabajo realizado")
+        assertTrue(urlImagenEvidencia("f-1").endsWith("api/imagenes/f-1"))
+    }
+
+    @Test
+    fun fotoConUbicacionPidePermisosDeCamaraYGps() {
+        mostrar { BotonDeFotoConUbicacion(onEvidencia = { _, _, _ -> }) }
+        // No existe un boton aparte para la ubicacion: se registra al tomar la foto
+        existe("La ubicacion GPS se registra automaticamente al tomar la foto")
+        noExiste("Registrar mi ubicacion")
+        // Sin permisos concedidos: se lanza la solicitud de camara + ubicacion al sistema
         tocar("Tomar fotografia")
-        tocar("Registrar mi ubicacion")
         existe("Tomar fotografia")
     }
 
     @Test
-    fun conPermisoDeCamaraSeAbreLaCamara() {
-        shadowOf(ApplicationProvider.getApplicationContext<Application>()).grantPermissions(Manifest.permission.CAMERA)
-        mostrar { BotonDeFoto(onFotoTomada = {}, etiqueta = "Foto de evidencia") }
+    fun conPermisosDeCamaraYGpsSeAbreLaCamara() {
+        shadowOf(ApplicationProvider.getApplicationContext<Application>()).grantPermissions(
+            Manifest.permission.CAMERA,
+            Manifest.permission.ACCESS_FINE_LOCATION
+        )
+        mostrar { BotonDeFotoConUbicacion(onEvidencia = { _, _, _ -> }, etiqueta = "Foto de evidencia") }
         tocar("Foto de evidencia")
         existe("Foto de evidencia")
+    }
+
+    @Test
+    fun indicadorDeProximidad() {
+        mostrar {
+            Column {
+                IndicadorProximidad(12.0)
+                IndicadorProximidad(230.0)
+                IndicadorProximidad(null)
+            }
+        }
+        existe("Ubicacion coincide con la del tecnico (12 m)")
+        existe("A 230 m del punto donde el tecnico tomo su foto")
+        existe("Sin coordenadas del tecnico para comparar")
     }
 }
