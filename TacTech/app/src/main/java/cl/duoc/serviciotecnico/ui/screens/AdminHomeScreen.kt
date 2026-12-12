@@ -18,11 +18,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Policy
+import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.outlined.Business
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Engineering
 import androidx.compose.material.icons.outlined.Group
+import androidx.compose.material.icons.outlined.HowToReg
 import androidx.compose.material.icons.outlined.Inbox
 import androidx.compose.material.icons.outlined.MarkEmailUnread
 import androidx.compose.material.icons.outlined.Dashboard
@@ -69,6 +72,9 @@ fun AdminHomeScreen(
     onUsuarios: () -> Unit,
     onEmpresas: () -> Unit,
     onSesionCerrada: () -> Unit,
+    onInspecciones: () -> Unit = {},
+    onPerfil: () -> Unit = {},
+    onSolicitudesCuenta: () -> Unit = {},
     vm: AdminViewModel = viewModel(factory = AdminViewModel.factory())
 ) {
     val estado by vm.estado.collectAsStateWithLifecycle()
@@ -80,6 +86,9 @@ fun AdminHomeScreen(
                 titulo = "Panel administrador",
                 subtitulo = estado.usuario?.nombre,
                 acciones = {
+                    IconButton(onClick = onPerfil) {
+                        Icon(Icons.Outlined.AccountCircle, contentDescription = "Mi perfil")
+                    }
                     IconButton(onClick = { confirmarSalida = true }) {
                         Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = "Cerrar sesion")
                     }
@@ -150,7 +159,12 @@ fun AdminHomeScreen(
                     AccesoPanel(Icons.Outlined.Dashboard, "Tickets", "Supervisar y cambiar estados", estado.tickets.size) {
                         onGestionarTickets(FiltroAdmin.TODOS, null)
                     }
-                    AccesoPanel(Icons.Outlined.Group, "Usuarios", "Tecnicos, clientes y administradores", null, onClick = onUsuarios)
+                    AccesoPanel(Icons.Outlined.Policy, "Inspecciones", "Fiscalizacion en terreno y encargos", null, onClick = onInspecciones)
+                    // Solo el administrador principal y a quienes el les dio el permiso
+                    if (estado.usuario?.puedeAprobar == true) {
+                        AccesoPanel(Icons.Outlined.HowToReg, "Solicitudes de cuenta", "Aprobar o rechazar registros nuevos", null, onClick = onSolicitudesCuenta)
+                    }
+                    AccesoPanel(Icons.Outlined.Group, "Usuarios", "Tecnicos, inspectores, clientes y administradores", null, onClick = onUsuarios)
                     AccesoPanel(Icons.Outlined.Business, "Empresas", "Empresas cliente", null, onClick = onEmpresas)
                 }
             }

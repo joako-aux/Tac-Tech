@@ -13,8 +13,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Badge
 import androidx.compose.material.icons.outlined.Business
 import androidx.compose.material.icons.outlined.Email
+import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.ManageAccounts
+import androidx.compose.material.icons.outlined.QuestionAnswer
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -44,7 +46,11 @@ import cl.duoc.serviciotecnico.ui.components.SelectorDesplegable
 import cl.duoc.serviciotecnico.ui.components.TarjetaSeccion
 import cl.duoc.serviciotecnico.ui.viewmodel.FormularioUsuarioViewModel
 
-/** Alta o edicion de un usuario. Al elegir "Cliente" aparece la empresa (obligatoria). */
+/**
+ * Alta o edicion de un usuario de los 4 roles (Administrador, Tecnico, Cliente e Inspector).
+ * Al elegir "Cliente" aparece la empresa (obligatoria). La pregunta de seguridad es obligatoria
+ * al crear: es la unica forma de recuperar la contraseña porque no hay registro publico.
+ */
 @Composable
 fun FormularioUsuarioScreen(
     usuarioId: Long?,
@@ -79,9 +85,31 @@ fun FormularioUsuarioScreen(
                     seleccionada = estado.rol,
                     etiqueta = { it.etiqueta },
                     onSeleccionar = vm::cambiarRol,
-                    habilitado = habilitado,
+                    // El administrador principal siempre es administrador
+                    habilitado = habilitado && !estado.esPrincipal,
                     icono = { iconoDeRol(it.name) }
                 )
+                if (estado.esPrincipal) {
+                    Text(
+                        "Administrador principal: no se puede eliminar, desactivar ni cambiar de rol",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                // Solo el principal da (o quita) el permiso de aprobar cuentas a otros administradores
+                AnimatedVisibility(visible = estado.muestraPermisoAprobar) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Puede aprobar usuarios", style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                "Vera y resolvera las solicitudes de cuenta",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(checked = estado.puedeAprobar, onCheckedChange = vm::cambiarPuedeAprobar, enabled = habilitado)
+                    }
+                }
                 // La empresa solo aplica a clientes: aparece y desaparece con animacion
                 AnimatedVisibility(visible = estado.pideEmpresa) {
                     SelectorDesplegable(
@@ -114,8 +142,9 @@ fun FormularioUsuarioScreen(
                     valor = estado.clave, onValorCambia = { vm.cambiarCampo(CampoUsuario.CLAVE, it) },
                     etiqueta = if (estado.esNuevo) "Contraseña" else "Nueva contraseña", icono = Icons.Outlined.Lock,
                     obligatorio = estado.esNuevo, esClave = true, tipoDeTeclado = KeyboardType.Password,
-                    ayuda = if (estado.esNuevo) "Minimo 6 caracteres" else "Dejala vacia para no cambiarla",
-                    accionDelTeclado = ImeAction.Done,
+                    // El administrador no conoce la clave definitiva: la que escribe aqui es temporal
+                    ayuda = if (estado.esNuevo) "Temporal: el usuario la cambiara al ingresar (min. 6)"
+                    else "Temporal; dejala vacia para no cambiarla",
                     error = estado.error(CampoUsuario.CLAVE), valido = estado.valido(CampoUsuario.CLAVE) && estado.clave.isNotEmpty(),
                     habilitado = habilitado
                 )
@@ -124,7 +153,38 @@ fun FormularioUsuarioScreen(
                         Text("Usuario activo", style = MaterialTheme.typography.bodyLarge)
                         Text("Un usuario inactivo no puede ingresar", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Switch(checked = estado.activo, onCheckedChange = vm::cambiarActivo, enabled = habilitado)
+                    Switch(checked = estado.activo, onCheckedChange = vm::cambiarActivo, enabled = habilitado && !estado.esPrincipal)
+                }
+            }
+
+            TarjetaSeccion(
+                titulo = if (estado.esNuevo) "Pregunta de seguridad *" else "Pregunta de seguridad",
+                icono = Icons.Outlined.QuestionAnswer,
+                descripcion = when {
+                    estado.esNuevo -> "Obligatoria: con ella el usuario recupera su contraseña"
+                    estado.preguntaActual != null -> "Actual: ${estado.preguntaActual}. Elige otra solo si quieres cambiarla"
+                    else -> "Este usuario no tiene pregunta: definela para que pueda recuperar su contraseña"
+                }
+            ) {
+                SelectorDesplegable(
+                    etiqueta = if (estado.esNuevo) "Pregunta *" else "Nueva pregunta",
+                    opciones = estado.preguntas,
+                    seleccionado = estado.pregunta.ifBlank { null },
+                    textoDe = { it },
+                    onSeleccionar = vm::cambiarPregunta,
+                    icono = Icons.Outlined.QuestionAnswer,
+                    error = estado.error(CampoUsuario.PREGUNTA),
+                    habilitado = habilitado
+                )
+                AnimatedVisibility(visible = estado.pideRespuesta) {
+                    CampoTextoValidado(
+                        valor = estado.respuesta, onValorCambia = { vm.cambiarCampo(CampoUsuario.RESPUESTA, it) },
+                        etiqueta = "Respuesta", icono = Icons.Outlined.Key, obligatorio = true,
+                        ayuda = "No distingue mayusculas; se guarda cifrada (BCrypt)",
+                        accionDelTeclado = ImeAction.Done,
+                        error = estado.error(CampoUsuario.RESPUESTA), valido = estado.valido(CampoUsuario.RESPUESTA),
+                        habilitado = habilitado
+                    )
                 }
             }
 

@@ -3,11 +3,13 @@ package cl.duoc.serviciotecnico.ui.screens
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
+import cl.duoc.serviciotecnico.domain.model.PreguntasSeguridad
 import cl.duoc.serviciotecnico.testutil.PruebaDePantalla
 import cl.duoc.serviciotecnico.testutil.empresaDto
 import cl.duoc.serviciotecnico.testutil.usuarioDto
 import cl.duoc.serviciotecnico.ui.viewmodel.FormularioEmpresaViewModel
 import cl.duoc.serviciotecnico.ui.viewmodel.FormularioUsuarioViewModel
+import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -74,6 +76,9 @@ class FormulariosAdminScreenTest : PruebaDePantalla() {
         escribir("Nombre completo", "Ana Rojas")
         escribir("Correo", "ana@clinica.cl")
         escribir("Contraseña", "cliente123")
+        tocar("Selecciona una opcion")
+        tocar(PreguntasSeguridad.opciones.first())
+        escribir("Respuesta", "Rex")
         compose.onAllNodes(isToggleable()).onFirst().performClick()
         compose.onAllNodes(isToggleable()).onFirst().performClick()
         tocar("Crear usuario")
@@ -86,8 +91,33 @@ class FormulariosAdminScreenTest : PruebaDePantalla() {
         e.api.usuarios += usuarioDto(id = 1)
         abrirUsuario(1)
         esperarTexto("Editar usuario")
-        esperarTexto("Dejala vacia para no cambiarla")
+        esperarTexto("dejala vacia para no cambiarla", parcial = true)
+        existe("Este usuario no tiene pregunta", parcial = true)
         tocar("Guardar cambios")
         esperar { volvio }
+    }
+
+    @Test
+    fun creaUnInspectorConPreguntaDeSeguridad() {
+        abrirUsuario(null)
+        esperarTexto("Nuevo usuario")
+        existe("Obligatoria: con ella el usuario recupera su contraseña")
+
+        tocar("Inspector")
+        escribir("Nombre completo", "Inspector Dos")
+        escribir("Correo", "inspector2@tactech.cl")
+        escribir("Contraseña", "clave123")
+        // Sin pregunta no se crea
+        tocar("Crear usuario")
+        esperarTexto("Elige una pregunta de seguridad")
+
+        tocar("Selecciona una opcion")
+        tocar(PreguntasSeguridad.opciones[1])
+        escribir("Respuesta", "Santiago")
+        tocar("Crear usuario")
+
+        esperar { volvio }
+        assertEquals("INSPECTOR", e.api.usuarios.single().rol)
+        assertEquals(PreguntasSeguridad.opciones[1], e.api.ultimoUsuario?.preguntaSeguridad)
     }
 }

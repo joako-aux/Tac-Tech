@@ -33,6 +33,8 @@ class AdminHomeScreenTest : PruebaDePantalla() {
                 onUsuarios = { accesos.add("usuarios") },
                 onEmpresas = { accesos.add("empresas") },
                 onSesionCerrada = { salio = true },
+                onInspecciones = { accesos.add("inspecciones") },
+                onPerfil = { accesos.add("perfil") },
                 vm = vm
             )
         }
@@ -103,5 +105,13 @@ class AdminHomeScreenTest : PruebaDePantalla() {
         tocarIcono("Cerrar sesion")
         tocar("Salir")
         esperar { salio }
+    }
+
+    @Test
+    fun accesoAInspeccionesYAMiPerfil() {
+        abrir()
+        tocar("Inspecciones")
+        tocarIcono("Mi perfil")
+        assertEquals(listOf("inspecciones", "perfil"), accesos)
     }
 }

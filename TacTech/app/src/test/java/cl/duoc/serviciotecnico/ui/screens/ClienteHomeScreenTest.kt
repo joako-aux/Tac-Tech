@@ -19,12 +19,13 @@ class ClienteHomeScreenTest : PruebaDePantalla() {
 
     private var nuevaSolicitud = false
     private var salio = false
+    private var perfil = false
 
     private fun abrir() {
         sesion(CLIENTE)
         val vm = ClienteViewModel(e.solicitudRepository, e.ticketRepository, e.sesion, e.sincronizacion)
         mostrar {
-            ClienteHomeScreen(onNuevaSolicitud = { nuevaSolicitud = true }, onSesionCerrada = { salio = true }, vm = vm)
+            ClienteHomeScreen(onNuevaSolicitud = { nuevaSolicitud = true }, onSesionCerrada = { salio = true }, onPerfil = { perfil = true }, vm = vm)
         }
         esperarTexto("Mis solicitudes")
     }
@@ -73,5 +74,12 @@ class ClienteHomeScreenTest : PruebaDePantalla() {
         tocarIcono("Cerrar sesion")
         tocar("Salir")
         esperar { salio }
+    }
+
+    @Test
+    fun abreMiPerfil() {
+        abrir()
+        tocarIcono("Mi perfil")
+        assertTrue(perfil)
     }
 }

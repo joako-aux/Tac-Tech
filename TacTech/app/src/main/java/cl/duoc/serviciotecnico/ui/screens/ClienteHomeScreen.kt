@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.AcUnit
@@ -78,6 +79,7 @@ private val formatoFecha = DateTimeFormatter.ofPattern("dd-MM-yyyy · HH:mm")
 fun ClienteHomeScreen(
     onNuevaSolicitud: () -> Unit,
     onSesionCerrada: () -> Unit,
+    onPerfil: () -> Unit = {},
     vm: ClienteViewModel = viewModel(factory = ClienteViewModel.Factory)
 ) {
     val estado by vm.estado.collectAsStateWithLifecycle()
@@ -99,6 +101,9 @@ fun ClienteHomeScreen(
                 titulo = "Mis solicitudes",
                 subtitulo = estado.usuario?.let { u -> listOfNotNull(u.nombre, u.empresaNombre).joinToString(" · ") },
                 acciones = {
+                    IconButton(onClick = onPerfil) {
+                        Icon(Icons.Outlined.AccountCircle, contentDescription = "Mi perfil")
+                    }
                     IconButton(onClick = { confirmarSalida = true }) {
                         Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = "Cerrar sesion")
                     }

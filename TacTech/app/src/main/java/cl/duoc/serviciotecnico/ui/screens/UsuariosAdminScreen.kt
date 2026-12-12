@@ -1,5 +1,6 @@
 package cl.duoc.serviciotecnico.ui.screens
 
+import cl.duoc.serviciotecnico.ui.components.AvatarUsuario
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,6 +16,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Policy
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.Business
@@ -53,16 +55,16 @@ import cl.duoc.serviciotecnico.data.remote.dto.UsuarioDto
 import cl.duoc.serviciotecnico.domain.model.Rol
 import cl.duoc.serviciotecnico.ui.components.BarraSuperior
 import cl.duoc.serviciotecnico.ui.components.EstadoVacio
-import cl.duoc.serviciotecnico.ui.components.IconoCircular
 import cl.duoc.serviciotecnico.ui.viewmodel.UsuariosViewModel
 
 fun iconoDeRol(rol: String): ImageVector = when (rol) {
     Rol.ADMINISTRADOR.name -> Icons.Outlined.AdminPanelSettings
     Rol.TECNICO.name -> Icons.Outlined.Engineering
+    Rol.INSPECTOR.name -> Icons.Outlined.Policy
     else -> Icons.Outlined.Person
 }
 
-/** Gestion total de usuarios: listar, crear, editar y eliminar (tecnicos, clientes y administradores). */
+/** Gestion total de usuarios: listar, crear, editar y eliminar (los 4 roles). */
 @Composable
 fun UsuariosAdminScreen(
     onVolver: () -> Unit,
@@ -161,19 +163,30 @@ private fun TarjetaUsuario(usuario: UsuarioDto, onEditar: () -> Unit, onEliminar
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Row(Modifier.padding(start = 14.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconoCircular(iconoDeRol(usuario.rol))
+            AvatarUsuario(usuario.nombre, usuario.correo, usuario.fotoActualizada, iconoDeRol(usuario.rol))
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(usuario.nombre, style = MaterialTheme.typography.titleSmall)
                 Text(usuario.correo, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(
-                    listOfNotNull(rol?.etiqueta, usuario.empresaNombre, if (usuario.activo) null else "Inactivo").joinToString(" · "),
+                    listOfNotNull(
+                        rol?.etiqueta,
+                        if (usuario.principal) "Principal" else null,
+                        if (usuario.puedeAprobar && !usuario.principal) "Aprueba cuentas" else null,
+                        usuario.empresaNombre,
+                        if (usuario.activo) null else "Inactivo"
+                    ).joinToString(" · "),
                     style = MaterialTheme.typography.labelMedium,
                     color = if (usuario.activo) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
                 )
             }
             IconButton(onClick = onEditar) { Icon(Icons.Outlined.Edit, contentDescription = "Editar ${usuario.nombre}") }
-            IconButton(onClick = onEliminar) { Icon(Icons.Outlined.Delete, contentDescription = "Eliminar ${usuario.nombre}") }
+            // El administrador principal nunca se elimina
+            if (!usuario.principal) {
+                IconButton(onClick = onEliminar) { Icon(Icons.Outlined.Delete, contentDescription = "Eliminar ${usuario.nombre}") }
+            } else {
+                Spacer(Modifier.width(12.dp))
+            }
         }
     }
 }
